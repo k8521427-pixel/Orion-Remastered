@@ -253,7 +253,10 @@ public final class MinesGenerator extends Generator {
     private void addChest(int x, int y) {
         // Original: Item.CHEST.setItem + EarthWorldGenerator.chestFill.addChest; the port has no
         // tile entities or chest loot, so only the chest block is placed.
-        world.setBlock(x, y, Block.CHEST);
+        world.setBlock(x, y, Block.CHEST, 0);
+        if (x + 1 < world.tilesX) {
+            world.setBlock(x + 1, y, Block.CHEST, 1);
+        }
     }
 
     private void removeBlock(int x, int y) {

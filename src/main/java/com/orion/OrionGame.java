@@ -23,10 +23,14 @@ public final class OrionGame extends ApplicationAdapter {
     private static final float VIEW_W = 1440f;
     private static final float VIEW_H = 960f;
 
-    private static final String GENDER_PREFIX = "female_";
-    private static final int HEAD_INDEX = 0;
-    private static final int HAIR_INDEX = 0;
-    private static final int HAIR_COLOR_INDEX = 0;
+    // Character appearance from the body-part textures (male/female body,
+    // legs, hand, 5 heads, hair styles x 5 colours), edited in the
+    // CHARACTER menu and saved between launches.
+    private String genderPrefix = "female_";
+    private int headIndex;
+    private int hairIndex;
+    private int hairColorIndex;
+    private boolean characterEditor;
 
     private static final float REACH = 5f * World.TILE;
 
@@ -135,24 +139,49 @@ public final class OrionGame extends ApplicationAdapter {
     private final java.util.ArrayList<Block> adminBlocks = new java.util.ArrayList<>();
     private final java.util.ArrayList<String> adminItems = new java.util.ArrayList<>();
     private float tilesTimer;
+    private final java.util.ArrayList<FallingBlock> fallingBlocks = new java.util.ArrayList<>();
+
+    private ZombieManager zombieManager;
+    private float autosaveTimer = 30f;
+
+    /** Sand/clay in mid-fall: drawn at pixel height, lands as a tile. */
+    private static final class FallingBlock {
+        int tx;
+        float y;
+        float vy;
+        int blockId;
+        int data;
+    }
     private GameAudio audio;
     private Particles particles;
     private Lighting lighting;
     private float fixedAccumulator;
     private boolean helpVisible = true;
     private boolean inMenu = true;
+    private AutoTest autoTest;
     private boolean paused;
     private float hitSoundCooldown;
+    private long swingStartMs = -1000L;
     private float damageFlash;
     private float inputLock;
     private float entityAccumulator;
     private float spawnPosX;
     private float spawnPosY;
-    private static final float MENU_BTN_W = 300f;
+    private static final float MENU_BTN_W = 340f;
     private static final float MENU_BTN_H = 54f;
-    private static final float PLAY_Y = 420f;
-    private static final float SOUND_Y = 348f;
-    private static final float EXIT_Y = 276f;
+    private static final float PLAY_Y = 584f;
+    private static final float CREATE_Y = 512f;
+    private static final float JOIN_Y = 440f;
+    private static final float CHARACTER_Y = 368f;
+    private static final float SOUND_Y = 296f;
+    private static final float EXIT_Y = 224f;
+    private Multiplayer net;
+    private String netStatus = "";
+    private boolean joinTyping;
+    private String joinCodeInput = "";
+    private boolean chatTyping;
+    private String chatInput = "";
+    private final java.util.ArrayList<String> chatLog = new java.util.ArrayList<>();
     private static final float PAUSE_RESUME_Y = 500f;
     private static final float PAUSE_SOUND_Y = 428f;
     private static final float PAUSE_MENU_Y = 356f;
@@ -246,24 +275,53 @@ public final class OrionGame extends ApplicationAdapter {
         brownBeg = uiTexture("brown_scrol_bar_beg.png");
         brownEnd = uiTexture("brown_scrol_bar_end.png");
         brownTile = uiTexture("brown_scrol_bar_tile.png");
+        loadAppearance();
         inventory = new Inventory();
         breaker = new BlockBreaker();
         world = new World();
         lighting = new Lighting(world);
-        int spawnX = world.spawnPlayerX;
-        int surfaceRow = World.HEIGHT - 1;
-        for (int row = 0; row < World.HEIGHT; row++) {
-            Block block = Block.BLOCKS[world.tiles[spawnX + row * world.tilesX].getBlockId()];
-            if (block != null && block.hard) {
-                surfaceRow = row;
-                break;
-            }
-        }
-        spawnPosX = spawnX * World.TILE + (World.TILE - CharacterModel.WIDTH) / 2f;
-        spawnPosY = surfaceRow * World.TILE - CharacterModel.HEIGHT;
+        computeSpawn();
         player = new CharacterModel(spawnPosX, spawnPosY);
-        System.out.println("ORION world tiles=" + world.tilesX + "x" + world.tilesY + " spawnTile=" + spawnX + "," + surfaceRow
+        zombieManager = new ZombieManager(world, player);
+        if (System.getProperty("orion.newWorld") == null) {
+            WorldSave.load(world, player, inventory);
+        }
+        System.out.println("ORION world tiles=" + world.tilesX + "x" + world.tilesY
             + " position=" + spawnPosX + "," + spawnPosY);
+        String playerName = System.getProperty("orion.name",
+            System.getProperty("user.name", "Player"));
+        if (playerName == null || playerName.isBlank() || playerName.equals("root")) {
+            playerName = "Player";
+        }
+        net = new Multiplayer(playerName, new Multiplayer.Listener() {
+            @Override public void onStatus(String status) { netStatus = status; }
+            @Override public void onChat(String fromName, String text) { addChat(fromName + ": " + text); }
+            @Override public void onPlayerJoined(String name) { addChat(name + " joined the room"); }
+            @Override public void onPlayerLeft(String name) { addChat(name + " left the room"); }
+            @Override public void onWorldReceived() {
+                computeSpawn();
+                player.respawn(spawnPosX, spawnPosY);
+                addChat("World loaded from host");
+            }
+        });
+        syncAppearance();
+        String autoHost = System.getProperty("orion.host");
+        String autoJoin = System.getProperty("orion.join");
+        if (autoHost != null) {
+            String code = System.getProperty("orion.room", Multiplayer.generateRoomCode());
+            net.connect(code, true);
+            inMenu = false;
+            System.out.println("ORION net autohost room=" + code);
+        } else if (autoJoin != null) {
+            net.connect(autoJoin, false);
+            inMenu = false;
+            System.out.println("ORION net autojoin room=" + autoJoin);
+        }
+        if (System.getProperty("orion.autotest") != null) {
+            autoTest = new AutoTest(world, player, zombieManager, this::addChat);
+            inMenu = false;
+            System.out.println("ORION autotest on");
+        }
         int waterTiles = 0;
         for (Tile tile : world.tiles) {
             if (tile.getLiquidId() == 1) {
@@ -272,6 +330,31 @@ public final class OrionGame extends ApplicationAdapter {
         }
         System.out.println("ORION water tiles=" + waterTiles);
         Gdx.input.setInputProcessor(new InputAdapter() {
+            @Override
+            public boolean keyTyped(char character) {
+                if (joinTyping) {
+                    if (character == '\b') {
+                        if (!joinCodeInput.isEmpty()) {
+                            joinCodeInput = joinCodeInput.substring(0, joinCodeInput.length() - 1);
+                        }
+                    } else if (Character.isLetterOrDigit(character) && joinCodeInput.length() < 6) {
+                        joinCodeInput += Character.toUpperCase(character);
+                    }
+                    return true;
+                }
+                if (chatTyping) {
+                    if (character == '\b') {
+                        if (!chatInput.isEmpty()) {
+                            chatInput = chatInput.substring(0, chatInput.length() - 1);
+                        }
+                    } else if (character >= ' ' && chatInput.length() < 90) {
+                        chatInput += character;
+                    }
+                    return true;
+                }
+                return false;
+            }
+
             @Override
             public boolean scrolled(float amountX, float amountY) {
                 if (inventoryOpen) {
@@ -312,6 +395,10 @@ public final class OrionGame extends ApplicationAdapter {
         camera.position.set(focusX, focusY, 0);
         camera.position.x = MathUtils.clamp(camera.position.x, VIEW_W / 2f, World.WIDTH * World.TILE - VIEW_W / 2f);
         camera.position.y = MathUtils.clamp(camera.position.y, VIEW_H / 2f, borderY - VIEW_H / 2f);
+        // Snap to whole pixels so the 32px tile grid lands on exact screen
+        // pixels; a fractional camera left seams between blocks.
+        camera.position.x = Math.round(camera.position.x);
+        camera.position.y = Math.round(camera.position.y);
         camera.update();
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
@@ -336,7 +423,7 @@ public final class OrionGame extends ApplicationAdapter {
                     AtlasRegistry.Region wall = atlas.get("tiles/wall_" + wallId);
                     if (wall != null) {
                         batch.draw(AtlasRegistry.variant(wall, tile.getWallTextureIndex()),
-                            tx * World.TILE, ty * World.TILE, World.TILE, World.TILE);
+                            tx * World.TILE, ty * World.TILE, World.TILE + 1f, World.TILE + 1f);
                     }
                 }
                 int blockId = tile.getBlockId();
@@ -346,32 +433,72 @@ public final class OrionGame extends ApplicationAdapter {
                         int data = tile.getBlockData();
                         float drawX = tx * World.TILE;
                         float drawY = ty * World.TILE;
-                        if (blockId == Block.TREE.id && region.grid != null) {
+                        float breakScale = 1f;
+                        if (breaker.isDestroying() && breaker.targetX() == tx
+                            && breaker.targetRow() == row) {
+                            float progress = breaker.progress();
+                            float shake = progress * 2.2f;
+                            long t = System.currentTimeMillis();
+                            drawX += (float) Math.sin(t * 0.09) * shake;
+                            drawY += (float) Math.cos(t * 0.11) * shake * 0.6f;
+                            breakScale = 1f - 0.2f * progress;
+                            drawX += World.TILE * (1f - breakScale) / 2f;
+                            drawY += World.TILE * (1f - breakScale) / 2f;
+                            float dim = 1f - 0.35f * progress;
+                            batch.setColor(lr * dim, lg * dim, lb * dim, 1f);
+                        }
+                        if (blockId == Block.CHEST.id) {
+                            if ((data & 1) == 0) {
+                                batch.draw(region.texture, drawX, drawY, World.TILE * 2f * breakScale, World.TILE * breakScale);
+                            }
+                        } else if (blockId == Block.TREE.id && region.grid != null) {
                             batch.draw(region.grid[data & 3][(data >> 6) & 3], drawX, drawY, World.TILE, World.TILE);
                         } else if (blockId == Block.STALACTITE.id && region.grid != null) {
                             batch.draw(region.grid[data & 1][(data >> 6) & 3], drawX, drawY, World.TILE, World.TILE);
                         } else if ((blockId == Block.TORCH.id || blockId == Block.SMALL_TORCH.id) && region.grid != null) {
                             batch.draw(region.grid[0][(data >> 6) & 3], drawX, drawY, World.TILE, World.TILE);
                         } else {
-                            TextureRegion variant = AtlasRegistry.variant(region, (data >> 6) & 3);
-                            float drawWidth = region.cells != null ? variant.getRegionWidth() : World.TILE;
-                            float drawHeight = region.cells != null ? variant.getRegionHeight() : World.TILE;
-                            batch.draw(variant, drawX, drawY, drawWidth, drawHeight);
+                            int variantIndex = (data >> 6) & 3;
+                            TextureRegion variant = AtlasRegistry.variant(region, variantIndex);
+                            Block drawnBlock = Block.BLOCKS[blockId];
+                            boolean hardBlock = drawnBlock != null && drawnBlock.hard;
+                            float cellWidth = hardBlock ? World.TILE + 1f
+                                : region.cellWidths != null ? region.cellWidths[variantIndex] : World.TILE;
+                            float drawWidth = cellWidth * breakScale;
+                            float drawHeight = (hardBlock ? World.TILE + 1f : World.TILE) * breakScale;
+                            float offsetX = region.cellOffsets != null ? region.cellOffsets[variantIndex] : 0f;
+                            batch.draw(variant, drawX + offsetX * breakScale, drawY, drawWidth, drawHeight);
                         }
                     }
-                }
-                if (tile.getLiquidId() != 0) {
-                    drawLiquid(tx, ty, row, tile, lr, lg, lb);
                 }
             }
         }
         batch.setColor(Color.WHITE);
+        drawFallingBlocks();
         for (ItemEntity item : world.itemEntities) {
             item.render(batch, atlas, borderY);
         }
         particles.render(batch, borderY);
         drawTargetOverlay(borderY);
+        drawRemotePlayers(borderY);
+        zombieManager.draw(batch, atlas, borderY);
         drawPlayer();
+        // Liquids are drawn last, in front of the characters: a player in
+        // water is behind the water, not on top of it.
+        for (int ty = minY; ty < maxY; ty++) {
+            int row = World.HEIGHT - 1 - ty;
+            for (int tx = minX; tx < maxX; tx++) {
+                Tile tile = world.tiles[tx + row * world.tilesX];
+                if (tile.getLiquidId() != 0) {
+                    int light = lighting.getLight(tx, row);
+                    drawLiquid(tx, ty, row, tile,
+                        ((light >> 16) & 0xFF) / 255f,
+                        ((light >> 8) & 0xFF) / 255f,
+                        (light & 0xFF) / 255f);
+                }
+            }
+        }
+        batch.setColor(Color.WHITE);
         batch.end();
         batch.setProjectionMatrix(hudCamera.combined);
         batch.begin();
@@ -385,7 +512,9 @@ public final class OrionGame extends ApplicationAdapter {
                 drawAdminMenu();
             }
         }
-        if (inMenu) {
+        if (inMenu && characterEditor) {
+            drawCharacterEditor();
+        } else if (inMenu) {
             drawMainMenu();
         } else if (paused) {
             drawPauseMenu();
@@ -407,14 +536,88 @@ public final class OrionGame extends ApplicationAdapter {
         batch.draw(pixel, bx, by + World.TILE - 2, World.TILE, 2);
         batch.draw(pixel, bx, by, 2, World.TILE);
         batch.draw(pixel, bx + World.TILE - 2, by, 2, World.TILE);
-        if (breaker.isDestroying()) {
-            float progress = breaker.progress();
-            if (progress > 0f) {
-                batch.setColor(0f, 0f, 0f, 0.15f + 0.45f * progress);
-                batch.draw(pixel, bx, by, World.TILE, World.TILE);
+        // Breaking is shown on the block itself: it shakes, shrinks and
+        // darkens, with crumb particles on each hit.
+        batch.setColor(Color.WHITE);
+    }
+
+
+    /**
+     * Block-breaking animation: cracks spread from the centre in stages,
+     * with a random pattern per block generated by Perlin noise seeded by
+     * the block position, so every block cracks differently but the pattern
+     * stays stable while you mine it.
+     */
+    private void drawCracks(float bx, float by, float progress) {
+        if (progress <= 0.02f) {
+            return;
+        }
+        int stage = Math.min(5, 1 + (int) (progress * 5f));
+        float cx = bx + World.TILE / 2f;
+        float cy = by + World.TILE / 2f;
+        int seed = breaker.targetX() * 374761393 + breaker.targetRow() * 668265263;
+        batch.setColor(0f, 0f, 0f, 0.35f + 0.5f * progress);
+        int branches = 2 + stage;
+        for (int i = 0; i < branches; i++) {
+            float angle = i * 360f / branches + perlin(seed, i * 1.7f) * 70f;
+            float length = Math.min(21f, (7f + stage * 2.8f) * (0.65f + 0.55f * Math.abs(perlin(seed + 7, i * 2.3f))));
+            drawCrackBranch(seed + i * 131, cx, cy, angle, length, 2f);
+            if (stage >= 3) {
+                float rad = (float) Math.toRadians(angle);
+                float mx = cx + (float) Math.cos(rad) * length * 0.55f;
+                float my = cy + (float) Math.sin(rad) * length * 0.55f;
+                drawCrackBranch(seed + i * 197 + 3, mx, my,
+                    angle + 40f + perlin(seed, i * 3.1f) * 50f, length * 0.45f, 1.4f);
+                drawCrackBranch(seed + i * 251 + 5, mx, my,
+                    angle - 40f + perlin(seed + 11, i * 2.9f) * 50f, length * 0.38f, 1.4f);
             }
         }
-        batch.setColor(Color.WHITE);
+        if (stage >= 4) {
+            batch.setColor(0f, 0f, 0f, 0.12f + 0.2f * progress);
+            batch.draw(pixel, bx, by, World.TILE, World.TILE);
+        }
+    }
+
+    /** One jagged crack: segments whose direction wanders with Perlin noise. */
+    private void drawCrackBranch(int seed, float x, float y, float angleDeg, float length, float thickness) {
+        int segments = 4;
+        float segLen = length / segments;
+        float px = x;
+        float py = y;
+        for (int seg = 0; seg < segments; seg++) {
+            float angle = angleDeg + perlin(seed, seg * 0.9f) * 55f;
+            drawCrackLine(px, py, angle, segLen * 1.15f, thickness);
+            float rad = (float) Math.toRadians(angle);
+            px += (float) Math.cos(rad) * segLen;
+            py += (float) Math.sin(rad) * segLen;
+        }
+    }
+
+    /** 1D Perlin (gradient) noise in [-1, 1], deterministic per seed. */
+    private static float perlin(int seed, float x) {
+        int x0 = (int) Math.floor(x);
+        float t = x - x0;
+        float fade = t * t * t * (t * (t * 6f - 15f) + 10f);
+        float g0 = gradient(seed, x0) * t;
+        float g1 = gradient(seed, x0 + 1) * (t - 1f);
+        return (g0 + fade * (g1 - g0)) * 2f;
+    }
+
+    private static float gradient(int seed, int lattice) {
+        int hash = seed + lattice * 374761393;
+        hash = (hash ^ (hash >> 13)) * 1274126177;
+        hash ^= hash >> 16;
+        return (hash & 1) == 0 ? 1f : -1f;
+    }
+
+    private TextureRegion pixelRegion;
+
+    private void drawCrackLine(float x, float y, float angleDeg, float length, float thickness) {
+        if (pixelRegion == null) {
+            pixelRegion = new TextureRegion(pixel);
+        }
+        batch.draw(pixelRegion, x, y - thickness / 2f, 0f, thickness / 2f,
+            length, thickness, 1f, 1f, angleDeg);
     }
 
     private void drawPlayer() {
@@ -434,12 +637,48 @@ public final class OrionGame extends ApplicationAdapter {
         int lightG = (tileLight >> 8) & 0xFF;
         int lightB = tileLight & 0xFF;
         batch.setColor(lightR / 255f, lightG / 255f, lightB / 255f, 1f);
-        drawLayer(GENDER_PREFIX + "body_" + player.handFrame, frameLeft, frameTopHud, 1f, flip);
-        drawLayer(GENDER_PREFIX + "legs_" + player.bodyFrame, frameLeft, frameTopHud, 1f, flip);
-        drawLayer(GENDER_PREFIX + "head_" + HEAD_INDEX + "_" + player.handFrame, frameLeft, frameTopHud, 1f, flip);
-        drawLayer(GENDER_PREFIX + "hair_" + HAIR_INDEX + "_" + HAIR_COLOR_INDEX + "_" + player.handFrame, frameLeft, frameTopHud, 1f, flip);
+        drawLayer(genderPrefix + "body_" + player.bodyFrame, frameLeft, frameTopHud, 1f, flip);
+        drawLayer(genderPrefix + "legs_" + player.bodyFrame, frameLeft, frameTopHud, 1f, flip);
+        drawLayer(genderPrefix + "head_" + headIndex + "_" + player.bodyFrame, frameLeft, frameTopHud, 1f, flip);
+        drawLayer(genderPrefix + "hair_" + hairIndex + "_" + hairColorIndex + "_" + player.bodyFrame, frameLeft, frameTopHud, 1f, flip);
         drawHeldItem(borderY);
-        drawLayer(GENDER_PREFIX + "hand_" + player.handFrame, frameLeft, frameTopHud, 1f, flip);
+        int handFrame = player.handFrame;
+        if (breaker.isDestroying()) {
+            // Continuous smooth swing: 480 ms cycle, frames ping-pong
+            // 15-16-17-18-17-16 instead of restarting on every hit.
+            int[] swingFrames = {15, 16, 17, 18, 17, 16};
+            int step = (int) ((System.currentTimeMillis() % 480) / 80);
+            handFrame = swingFrames[step];
+        }
+        drawLayer(genderPrefix + "hand_" + handFrame, frameLeft, frameTopHud, 1f, flip);
+        batch.setColor(Color.WHITE);
+    }
+
+    private void drawRemotePlayers(float borderY) {
+        if (net == null) {
+            return;
+        }
+        for (Multiplayer.RemotePlayer rp : net.remotePlayers.values()) {
+            float frameLeft = rp.x + CharacterModel.TEXTURE_X;
+            float frameTopHud = borderY - (rp.y + CharacterModel.TEXTURE_Y);
+            boolean flip = rp.direction == -1;
+            batch.setColor(Color.WHITE);
+            drawLayer(rp.genderPrefix + "body_" + rp.bodyFrame, frameLeft, frameTopHud, 1f, flip);
+            drawLayer(rp.genderPrefix + "legs_" + rp.bodyFrame, frameLeft, frameTopHud, 1f, flip);
+            drawLayer(rp.genderPrefix + "head_" + rp.headIndex + "_" + rp.handFrame, frameLeft, frameTopHud, 1f, flip);
+            drawLayer(rp.genderPrefix + "hair_" + rp.hairIndex + "_" + rp.hairColorIndex + "_" + rp.handFrame,
+                frameLeft, frameTopHud, 1f, flip);
+            drawLayer(rp.genderPrefix + "hand_" + rp.handFrame, frameLeft, frameTopHud, 1f, flip);
+            font.getData().setScale(0.58f);
+            glyphLayout.setText(font, rp.name);
+            float nameX = rp.x + CharacterModel.WIDTH / 2f - glyphLayout.width / 2f;
+            float nameY = borderY - rp.y + 24f;
+            font.setColor(0f, 0f, 0f, 0.8f);
+            font.draw(batch, rp.name, nameX + 1f, nameY - 1f);
+            font.setColor(1f, 1f, 1f, 1f);
+            font.draw(batch, rp.name, nameX, nameY);
+            font.getData().setScale(1f);
+        }
         batch.setColor(Color.WHITE);
     }
 
@@ -463,12 +702,12 @@ public final class OrionGame extends ApplicationAdapter {
         float y = ty * World.TILE;
         float h = Math.min(World.TILE, (state + 1) * 4f);
         if (liquidId == Liquids.WATER_ID) {
-            batch.setColor(0.16f * lr, 0.42f * lg, 0.82f * lb, 0.5f);
+            batch.setColor(0.25f * lr, 0.55f * lg, 0.95f * lb, 0.32f);
             batch.draw(pixel, x, y, World.TILE, h);
             AtlasRegistry.Region region = world.liquids.getTexture(atlas, tx, row, tile);
             if (region != null) {
                 float rh = Math.min(region.baseHeight, World.TILE);
-                batch.setColor(lr, lg, lb, 0.85f);
+                batch.setColor(lr, lg, lb, 0.55f);
                 batch.draw(region.texture, x, y + h - rh, World.TILE, rh);
             }
         } else if (liquidId == Liquids.MAGMA_ID) {
@@ -542,11 +781,11 @@ public final class OrionGame extends ApplicationAdapter {
         scissorOn(iconX, iconY, INFO_ICON_W, INFO_ICON_H);
         float frameLeft = iconX - 17f;
         float frameTopHud = top + 11f;
-        drawLayer(GENDER_PREFIX + "legs_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
-        drawLayer(GENDER_PREFIX + "body_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
-        drawLayer(GENDER_PREFIX + "head_" + HEAD_INDEX + "_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
-        drawLayer(GENDER_PREFIX + "hair_" + HAIR_INDEX + "_" + HAIR_COLOR_INDEX + "_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
-        drawLayer(GENDER_PREFIX + "hand_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
+        drawLayer(genderPrefix + "legs_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
+        drawLayer(genderPrefix + "body_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
+        drawLayer(genderPrefix + "head_" + headIndex + "_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
+        drawLayer(genderPrefix + "hair_" + hairIndex + "_" + hairColorIndex + "_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
+        drawLayer(genderPrefix + "hand_0", frameLeft, frameTopHud, INFO_ICON_SCALE, false);
         scissorOff();
         batch.setColor(Color.WHITE);
         batch.draw(avatarInfoFrame, px, top - INFO_H, INFO_W, INFO_H,
@@ -651,11 +890,11 @@ public final class OrionGame extends ApplicationAdapter {
     private void drawInventoryPreview(float px, float py) {
         float frameLeft = px + PREVIEW_X + (PREVIEW_W - 50f * PREVIEW_SCALE) / 2f;
         float frameTopHud = py + PANEL_H - PREVIEW_TOP;
-        drawLayer(GENDER_PREFIX + "body_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
-        drawLayer(GENDER_PREFIX + "legs_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
-        drawLayer(GENDER_PREFIX + "head_" + HEAD_INDEX + "_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
-        drawLayer(GENDER_PREFIX + "hair_" + HAIR_INDEX + "_" + HAIR_COLOR_INDEX + "_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
-        drawLayer(GENDER_PREFIX + "hand_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
+        drawLayer(genderPrefix + "body_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
+        drawLayer(genderPrefix + "legs_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
+        drawLayer(genderPrefix + "head_" + headIndex + "_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
+        drawLayer(genderPrefix + "hair_" + hairIndex + "_" + hairColorIndex + "_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
+        drawLayer(genderPrefix + "hand_0", frameLeft, frameTopHud, PREVIEW_SCALE, false);
     }
 
     private void drawInventorySlot(int index, float px, float py) {
@@ -815,7 +1054,23 @@ public final class OrionGame extends ApplicationAdapter {
         float cx = breaker.eventTx * World.TILE + World.TILE / 2f;
         float cy = breaker.eventRow * World.TILE + World.TILE / 2f;
         AtlasRegistry.Region region = atlas.get("tiles/block_" + breaker.eventBlock.id);
+        if (breaker.eventHit || breaker.eventDestroyed) {
+            swingStartMs = System.currentTimeMillis();
+        }
         if (breaker.eventDestroyed) {
+            if (breaker.eventBlock == Block.CHEST) {
+                for (int dx = -1; dx <= 1; dx += 2) {
+                    int nx = breaker.eventTx + dx;
+                    if (nx >= 0 && nx < world.tilesX) {
+                        Tile partner = world.tiles[nx + breaker.eventRow * world.tilesX];
+                        if (partner.getBlockId() == Block.CHEST.id) {
+                            partner.setBlockId(0);
+                            partner.setBlockData(0);
+                            world.blocksChanged = true;
+                        }
+                    }
+                }
+            }
             audio.playBlockDestroy(breaker.eventBlock.material);
             particles.burst(region, cx, cy, 10, 2.2f);
             hitSoundCooldown = 0f;
@@ -893,19 +1148,75 @@ public final class OrionGame extends ApplicationAdapter {
         if (tile.getBlockId() != 0 || intersectsPlayer(targetTx, targetRow) || !hasSupport(targetTx, targetRow)) {
             return;
         }
-        world.setBlock(targetTx, targetRow, block, 0);
+        if (block == Block.CHEST) {
+            // A chest is two blocks wide: left half + right half (data bit 0).
+            if (targetTx + 1 >= world.tilesX
+                || world.tiles[targetTx + 1 + targetRow * world.tilesX].getBlockId() != 0
+                || intersectsPlayer(targetTx + 1, targetRow)) {
+                return;
+            }
+            world.setBlock(targetTx, targetRow, block, 0);
+            world.setBlock(targetTx + 1, targetRow, block, 1);
+        } else {
+            world.setBlock(targetTx, targetRow, block, 0);
+        }
         inventory.removeSelectedOne();
         audio.playBlockPlace();
         particles.burst(atlas.get("tiles/block_" + block.id),
             targetTx * World.TILE + World.TILE / 2f, targetRow * World.TILE + World.TILE / 2f, 4, 1.3f);
     }
 
+    private void computeSpawn() {
+        int spawnX = Math.max(0, Math.min(World.WIDTH - 1, world.spawnPlayerX));
+        int surfaceRow = World.HEIGHT - 1;
+        for (int row = 0; row < World.HEIGHT; row++) {
+            Block block = Block.BLOCKS[world.tiles[spawnX + row * world.tilesX].getBlockId()];
+            if (block != null && block.hard) {
+                surfaceRow = row;
+                break;
+            }
+        }
+        spawnPosX = spawnX * World.TILE + (World.TILE - CharacterModel.WIDTH) / 2f;
+        spawnPosY = surfaceRow * World.TILE - CharacterModel.HEIGHT;
+    }
+
+    private void addChat(String line) {
+        chatLog.add(line);
+        while (chatLog.size() > 8) {
+            chatLog.remove(0);
+        }
+        System.out.println("ORION chat " + line);
+    }
+
     private void update(float dt) {
+        if (autoTest != null && !autoTest.finished()) {
+            autoTest.update(dt);
+        }
+        if (net != null) {
+            net.update(world, player, dt);
+        }
         hitSoundCooldown = Math.max(0f, hitSoundCooldown - dt);
         damageFlash = Math.max(0f, damageFlash - dt);
         inputLock = Math.max(0f, inputLock - dt);
         particles.update(dt);
         if (inMenu) {
+            if (joinTyping) {
+                if (Gdx.input.isKeyJustPressed(Input.Keys.ENTER) && joinCodeInput.length() == 6) {
+                    joinTyping = false;
+                    net.connect(joinCodeInput, false);
+                    inMenu = false;
+                    inputLock = 0.25f;
+                    audio.playClick();
+                    addChat("Joining room " + joinCodeInput + "...");
+                } else if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+                    joinTyping = false;
+                }
+                return;
+            }
+            if (characterEditor) {
+                handleCharacterEditorInput();
+                return;
+            }
             handleMainMenuInput();
             if (Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.isKeyJustPressed(Input.Keys.SPACE)) {
                 inMenu = false;
@@ -913,6 +1224,26 @@ public final class OrionGame extends ApplicationAdapter {
                 audio.playClick();
                 System.out.println("ORION menu=play");
             }
+            return;
+        }
+        if (chatTyping) {
+            if (Gdx.input.isKeyJustPressed(Input.Keys.ENTER)) {
+                if (!chatInput.isBlank()) {
+                    net.sendChat(chatInput);
+                    addChat(net.playerName + ": " + chatInput);
+                }
+                chatInput = "";
+                chatTyping = false;
+                inputLock = 0.15f;
+            } else if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+                chatInput = "";
+                chatTyping = false;
+                inputLock = 0.15f;
+            }
+            return;
+        }
+        if (net != null && net.connected && !net.worldReady) {
+            // Guest is still downloading the host world; wait instead of playing in own world.
             return;
         }
         if (paused) {
@@ -948,6 +1279,17 @@ public final class OrionGame extends ApplicationAdapter {
         handlePlayerEvents();
         updateItemEntities(dt);
         updateWorldSimulation(dt);
+        zombieManager.update(dt,
+            Gdx.input.isButtonPressed(Input.Buttons.LEFT) && cursorInWorld(),
+            targetTx * World.TILE + World.TILE / 2f,
+            targetRow * World.TILE + World.TILE / 2f);
+        autosaveTimer -= dt;
+        if (autosaveTimer <= 0f) {
+            autosaveTimer = 30f;
+            if (!net.connected || net.host) {
+                WorldSave.save(world, player, inventory);
+            }
+        }
         if (Gdx.input.isKeyJustPressed(Input.Keys.LEFT_BRACKET)) {
             sky.gameTime -= 120000f;
             if (sky.gameTime < 0f) {
@@ -962,6 +1304,11 @@ public final class OrionGame extends ApplicationAdapter {
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.F1)) {
             helpVisible = !helpVisible;
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.T) && net != null && net.connected) {
+            chatTyping = true;
+            chatInput = "";
+            breaker.reset();
         }
         if (Gdx.input.isKeyJustPressed(Input.Keys.M)) {
             System.out.println("ORION muted=" + audio.toggleMute());
@@ -1058,12 +1405,103 @@ public final class OrionGame extends ApplicationAdapter {
         }
     }
 
+    /**
+     * Sand and clay crumble smoothly: an unsupported tile becomes a falling
+     * block that accelerates downward pixel by pixel (slowly through water)
+     * and settles back into a tile when it lands, instead of teleporting
+     * one tile per tick. Turf does not fall.
+     */
+    private void updateFallingBlocks(float dt) {
+        int gx0 = Math.max(0, (int) ((player.center.x - VIEW_W / 2f) / World.TILE) - 20);
+        int gx1 = Math.min(World.WIDTH, (int) ((player.center.x + VIEW_W / 2f) / World.TILE) + 20);
+        // Player y grows downward (tile row = y / TILE); the falling entity
+        // itself is drawn bottom-up, so convert row -> ty when spawning.
+        int row0 = Math.max(0, (int) ((player.center.y - VIEW_H / 2f) / World.TILE) - 20);
+        int row1 = Math.min(World.HEIGHT - 1, (int) ((player.center.y + VIEW_H / 2f) / World.TILE) + 20);
+        for (int row = row1; row >= row0; row--) {
+            int ty = World.HEIGHT - 1 - row;
+            for (int tx = gx0; tx < gx1; tx++) {
+                Tile tile = world.tiles[tx + row * world.tilesX];
+                int id = tile.getBlockId();
+                Block block = id == 0 ? null : Block.BLOCKS[id];
+                boolean falls = id == Block.SAND.id || id == Block.CLAY.id
+                    || (block != null && block.unstable);
+                if (!falls) {
+                    continue;
+                }
+                Tile below = world.tiles[tx + (row + 1) * world.tilesX];
+                if (below.getBlockId() != 0) {
+                    continue;
+                }
+                FallingBlock falling = new FallingBlock();
+                falling.tx = tx;
+                falling.y = ty * World.TILE;
+                falling.blockId = id;
+                falling.data = tile.getBlockData();
+                fallingBlocks.add(falling);
+                tile.setBlockId(0);
+                tile.setBlockData(0);
+                world.blocksChanged = true;
+            }
+        }
+        for (int i = fallingBlocks.size() - 1; i >= 0; i--) {
+            FallingBlock falling = fallingBlocks.get(i);
+            int ty = (int) Math.floor(falling.y / World.TILE);
+            int row = World.HEIGHT - 1 - ty;
+            boolean inWater = row >= 0 && row < world.tilesY
+                && world.tiles[falling.tx + row * world.tilesX].getLiquidId() == Liquids.WATER_ID;
+            // Clay is heavier than sand and falls faster.
+            boolean clay = falling.blockId == Block.CLAY.id;
+            float gravity = clay ? 1500f : 900f;
+            float maxSpeed = inWater ? (clay ? 140f : 90f) : (clay ? 620f : 420f);
+            falling.vy = Math.min(falling.vy + gravity * dt, maxSpeed);
+            falling.y -= falling.vy * dt;
+            int underTy = (int) Math.floor((falling.y - 0.01f) / World.TILE);
+            int underRow = World.HEIGHT - 1 - underTy;
+            boolean supported = underTy < 0 || (underRow >= 0 && underRow < world.tilesY
+                && world.tiles[falling.tx + underRow * world.tilesX].getBlockId() != 0);
+            if (supported) {
+                int placeTy = Math.max(0, underTy + 1);
+                while (placeTy < World.HEIGHT
+                    && world.tiles[falling.tx + (World.HEIGHT - 1 - placeTy) * world.tilesX].getBlockId() != 0) {
+                    placeTy++;
+                }
+                if (placeTy < World.HEIGHT) {
+                    Tile target = world.tiles[falling.tx + (World.HEIGHT - 1 - placeTy) * world.tilesX];
+                    target.setBlockId(falling.blockId);
+                    target.setBlockData(falling.data);
+                    target.setLiquidId(0);
+                    world.blocksChanged = true;
+                }
+                fallingBlocks.remove(i);
+            }
+        }
+    }
+
+    private void drawFallingBlocks() {
+        for (FallingBlock falling : fallingBlocks) {
+            AtlasRegistry.Region region = atlas.get("tiles/block_" + falling.blockId);
+            if (region == null) {
+                continue;
+            }
+            int ty = (int) Math.floor(falling.y / World.TILE);
+            int light = lighting.getLight(falling.tx, World.HEIGHT - 1 - ty);
+            batch.setColor(((light >> 16) & 0xFF) / 255f, ((light >> 8) & 0xFF) / 255f,
+                (light & 0xFF) / 255f, 1f);
+            batch.draw(AtlasRegistry.variant(region, (falling.data >> 6) & 3),
+                falling.tx * World.TILE, falling.y, World.TILE, World.TILE);
+        }
+        batch.setColor(Color.WHITE);
+    }
+
     private void updateWorldSimulation(float dt) {
         world.updateFallingTrees();
-        // Original World.update: updateTiles (liquids) runs once per 1000 ms.
+        updateFallingBlocks(dt);
+        // Liquids run every 100 ms: at the original 1000 ms cadence water
+        // drained painfully slowly (one step per two seconds).
         tilesTimer += dt * 1000f;
-        while (tilesTimer >= 1000f) {
-            tilesTimer -= 1000f;
+        while (tilesTimer >= 100f) {
+            tilesTimer -= 100f;
             float focusX = player.center.x;
             float focusY = World.HEIGHT * World.TILE - player.center.y;
             int minTileX = (int) ((focusX - VIEW_W / 2f) / World.TILE) - 20;
@@ -1873,6 +2311,39 @@ public final class OrionGame extends ApplicationAdapter {
             font.setColor(1f, 0.9f, 0.3f, 1f);
             font.draw(batch, "NOCLIP (F3)", barX, barY - 10f);
         }
+        if (net != null && (net.connected || net.roomCode != null)) {
+            font.getData().setScale(0.62f);
+            font.setColor(0.75f, 1f, 0.75f, 0.95f);
+            String room = "Room " + net.roomCode + (net.host ? " (host)" : "")
+                + "  players: " + (net.remotePlayers.size() + 1) + "  T - chat";
+            glyphLayout.setText(font, room);
+            font.draw(batch, room, VIEW_W - glyphLayout.width - 14f, VIEW_H - TOP_PANEL_H - 28f);
+            if (!net.worldReady) {
+                font.getData().setScale(0.9f);
+                font.setColor(1f, 0.92f, 0.75f, 1f);
+                String wait = netStatus.isEmpty() ? "Connecting to room..." : netStatus;
+                glyphLayout.setText(font, wait);
+                font.draw(batch, glyphLayout, (VIEW_W - glyphLayout.width) / 2f, VIEW_H / 2f);
+            }
+        }
+        if (!chatLog.isEmpty() || chatTyping) {
+            font.getData().setScale(0.56f);
+            float chatY = 150f + (chatLog.size() - 1) * 20f;
+            for (String line : chatLog) {
+                font.setColor(0f, 0f, 0f, 0.65f);
+                font.draw(batch, line, 13f, chatY - 1f);
+                font.setColor(1f, 1f, 1f, 0.95f);
+                font.draw(batch, line, 12f, chatY);
+                chatY -= 20f;
+            }
+            if (chatTyping) {
+                batch.setColor(0f, 0f, 0f, 0.65f);
+                batch.draw(pixel, 10f, 106f, 760f, 30f);
+                batch.setColor(Color.WHITE);
+                font.setColor(1f, 0.92f, 0.75f, 1f);
+                font.draw(batch, "Chat: " + chatInput + "_", 16f, 128f);
+            }
+        }
         if (helpVisible) {
             font.getData().setScale(0.56f);
             font.setColor(1f, 1f, 1f, 0.9f);
@@ -1906,6 +2377,21 @@ public final class OrionGame extends ApplicationAdapter {
             inputLock = 0.25f;
             audio.playClick();
             System.out.println("ORION menu=play");
+        } else if (hit(vx, vy, x, CREATE_Y, MENU_BTN_W, MENU_BTN_H)) {
+            String code = Multiplayer.generateRoomCode();
+            net.connect(code, true);
+            inMenu = false;
+            inputLock = 0.25f;
+            audio.playClick();
+            addChat("Room created: " + code + " - tell this code to a friend");
+            System.out.println("ORION net create room=" + code);
+        } else if (hit(vx, vy, x, JOIN_Y, MENU_BTN_W, MENU_BTN_H)) {
+            joinTyping = true;
+            joinCodeInput = "";
+            audio.playClick();
+        } else if (hit(vx, vy, x, CHARACTER_Y, MENU_BTN_W, MENU_BTN_H)) {
+            characterEditor = true;
+            audio.playClick();
         } else if (hit(vx, vy, x, SOUND_Y, MENU_BTN_W, MENU_BTN_H)) {
             System.out.println("ORION muted=" + audio.toggleMute());
         } else if (hit(vx, vy, x, EXIT_Y, MENU_BTN_W, MENU_BTN_H)) {
@@ -1951,6 +2437,161 @@ public final class OrionGame extends ApplicationAdapter {
         font.draw(batch, glyphLayout, x + (w - glyphLayout.width) / 2f, y + h / 2f + glyphLayout.height / 2f);
     }
 
+
+    private java.io.File appearanceFile() {
+        return new java.io.File(System.getProperty("user.home"), ".orion-remastered.properties");
+    }
+
+    private void loadAppearance() {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(appearanceFile())) {
+            java.util.Properties props = new java.util.Properties();
+            props.load(in);
+            genderPrefix = "male_".equals(props.getProperty("gender")) ? "male_" : "female_";
+            headIndex = clampIndex(Integer.parseInt(props.getProperty("head", "0")), 5);
+            hairIndex = clampIndex(Integer.parseInt(props.getProperty("hair", "0")), 5);
+            hairColorIndex = clampIndex(Integer.parseInt(props.getProperty("hairColor", "0")), 5);
+            fixHairIndex();
+        } catch (Exception e) { System.out.println("ORION appearance: " + e);
+            // First launch or unreadable file: keep defaults.
+        }
+    }
+
+    private void syncAppearance() {
+        if (net != null) {
+            net.appearance = genderPrefix + "|" + headIndex + "|" + hairIndex + "|" + hairColorIndex;
+        }
+    }
+
+    private void saveAppearance() {
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(appearanceFile())) {
+            java.util.Properties props = new java.util.Properties();
+            props.setProperty("gender", genderPrefix);
+            props.setProperty("head", Integer.toString(headIndex));
+            props.setProperty("hair", Integer.toString(hairIndex));
+            props.setProperty("hairColor", Integer.toString(hairColorIndex));
+            props.store(out, "Orion Remastered character");
+        } catch (Exception e) { System.out.println("ORION appearance: " + e);
+            // Appearance just will not persist.
+        }
+    }
+
+    private static int clampIndex(int value, int count) {
+        return Math.max(0, Math.min(count - 1, value));
+    }
+
+    /** Male hair styles are numbered 1..4, female 0..4. */
+    private void fixHairIndex() {
+        if (genderPrefix.equals("male_") && hairIndex == 0) {
+            hairIndex = 1;
+        }
+    }
+
+    private int hairStyleCount() {
+        return genderPrefix.equals("male_") ? 4 : 5;
+    }
+
+    private void cycleAppearance(int row, int dir) {
+        switch (row) {
+            case 0:
+                genderPrefix = genderPrefix.equals("male_") ? "female_" : "male_";
+                fixHairIndex();
+                break;
+            case 1:
+                headIndex = (headIndex + dir + 5) % 5;
+                break;
+            case 2: {
+                int min = genderPrefix.equals("male_") ? 1 : 0;
+                int count = hairStyleCount();
+                hairIndex = min + ((hairIndex - min + dir) % count + count) % count;
+                break;
+            }
+            default:
+                hairColorIndex = (hairColorIndex + dir + 5) % 5;
+                break;
+        }
+        saveAppearance();
+        syncAppearance();
+        audio.playClick();
+    }
+
+    private static final float EDITOR_ROW_Y = 560f;
+    private static final float EDITOR_ROW_STEP = 84f;
+
+    private void handleCharacterEditorInput() {
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+            characterEditor = false;
+            audio.playClick();
+            return;
+        }
+        if (!Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
+            return;
+        }
+        float vx = virtualX();
+        float vy = virtualY();
+        for (int row = 0; row < 4; row++) {
+            float y = EDITOR_ROW_Y - row * EDITOR_ROW_STEP;
+            if (hit(vx, vy, 760f, y, 64f, 54f)) {
+                cycleAppearance(row, -1);
+                return;
+            }
+            if (hit(vx, vy, 1080f, y, 64f, 54f)) {
+                cycleAppearance(row, 1);
+                return;
+            }
+        }
+        if (hit(vx, vy, (VIEW_W - MENU_BTN_W) / 2f, 150f, MENU_BTN_W, MENU_BTN_H)) {
+            characterEditor = false;
+            audio.playClick();
+        }
+    }
+
+    private void drawCharacterEditor() {
+        batch.setColor(0f, 0f, 0f, 0.65f);
+        batch.draw(pixel, 0f, 0f, VIEW_W, VIEW_H);
+        batch.setColor(Color.WHITE);
+        font.getData().setScale(1.6f);
+        font.setColor(1f, 0.85f, 0.4f, 1f);
+        glyphLayout.setText(font, "CHARACTER");
+        font.draw(batch, glyphLayout, (VIEW_W - glyphLayout.width) / 2f, 830f);
+        // Big preview from the same body-part layers as in game.
+        float scale = 5f;
+        float frameLeft = 300f;
+        float frameTopHud = 760f;
+        int walkFrame = 1 + (int) ((System.currentTimeMillis() / 90) % 14);
+        drawLayer(genderPrefix + "body_" + walkFrame, frameLeft, frameTopHud, scale, false);
+        drawLayer(genderPrefix + "legs_" + walkFrame, frameLeft, frameTopHud, scale, false);
+        drawLayer(genderPrefix + "head_" + headIndex + "_" + walkFrame, frameLeft, frameTopHud, scale, false);
+        drawLayer(genderPrefix + "hair_" + hairIndex + "_" + hairColorIndex + "_" + walkFrame,
+            frameLeft, frameTopHud, scale, false);
+        drawLayer(genderPrefix + "hand_" + walkFrame, frameLeft, frameTopHud, scale, false);
+        String[] labels = {"Gender", "Head", "Hair", "Hair colour"};
+        String[] values = {
+            genderPrefix.equals("male_") ? "Male" : "Female",
+            Integer.toString(headIndex + 1) + " / 5",
+            Integer.toString(hairIndex + (genderPrefix.equals("male_") ? 0 : 1))
+                + " / " + hairStyleCount(),
+            Integer.toString(hairColorIndex + 1) + " / 5"
+        };
+        float vx = virtualX();
+        float vy = virtualY();
+        for (int row = 0; row < 4; row++) {
+            float y = EDITOR_ROW_Y - row * EDITOR_ROW_STEP;
+            font.getData().setScale(0.9f);
+            font.setColor(1f, 1f, 1f, 0.9f);
+            font.draw(batch, labels[row], 620f, y + 36f);
+            drawMenuButton(760f, y, 64f, 54f, "<", hit(vx, vy, 760f, y, 64f, 54f));
+            drawMenuButton(1080f, y, 64f, 54f, ">", hit(vx, vy, 1080f, y, 64f, 54f));
+            font.getData().setScale(0.95f);
+            font.setColor(1f, 0.92f, 0.75f, 1f);
+            glyphLayout.setText(font, values[row]);
+            font.draw(batch, glyphLayout, 952f - glyphLayout.width / 2f, y + 36f);
+        }
+        drawMenuButton((VIEW_W - MENU_BTN_W) / 2f, 150f, MENU_BTN_W, MENU_BTN_H, "BACK",
+            hit(vx, vy, (VIEW_W - MENU_BTN_W) / 2f, 150f, MENU_BTN_W, MENU_BTN_H));
+        font.getData().setScale(1f);
+        font.setColor(Color.WHITE);
+    }
+
     private void drawMainMenu() {
         batch.setColor(0f, 0f, 0f, 0.55f);
         batch.draw(pixel, 0f, 0f, VIEW_W, VIEW_H);
@@ -1967,12 +2608,34 @@ public final class OrionGame extends ApplicationAdapter {
         float vx = virtualX();
         float vy = virtualY();
         drawMenuButton(x, PLAY_Y, MENU_BTN_W, MENU_BTN_H, "PLAY", hit(vx, vy, x, PLAY_Y, MENU_BTN_W, MENU_BTN_H));
+        drawMenuButton(x, CREATE_Y, MENU_BTN_W, MENU_BTN_H, "CREATE ROOM", hit(vx, vy, x, CREATE_Y, MENU_BTN_W, MENU_BTN_H));
+        drawMenuButton(x, JOIN_Y, MENU_BTN_W, MENU_BTN_H, "JOIN ROOM", hit(vx, vy, x, JOIN_Y, MENU_BTN_W, MENU_BTN_H));
+        drawMenuButton(x, CHARACTER_Y, MENU_BTN_W, MENU_BTN_H, "CHARACTER", hit(vx, vy, x, CHARACTER_Y, MENU_BTN_W, MENU_BTN_H));
         drawMenuButton(x, SOUND_Y, MENU_BTN_W, MENU_BTN_H, audio.muted ? "SOUND: OFF" : "SOUND: ON", hit(vx, vy, x, SOUND_Y, MENU_BTN_W, MENU_BTN_H));
         drawMenuButton(x, EXIT_Y, MENU_BTN_W, MENU_BTN_H, "EXIT", hit(vx, vy, x, EXIT_Y, MENU_BTN_W, MENU_BTN_H));
         font.getData().setScale(0.7f);
         font.setColor(1f, 1f, 1f, 0.7f);
         glyphLayout.setText(font, "Enter / Space - play   M - mute   Esc - pause in game");
         font.draw(batch, glyphLayout, (VIEW_W - glyphLayout.width) / 2f, 180f);
+        if (joinTyping) {
+            batch.setColor(0f, 0f, 0f, 0.75f);
+            batch.draw(pixel, (VIEW_W - 520f) / 2f, 596f, 520f, 84f);
+            batch.setColor(Color.WHITE);
+            font.getData().setScale(0.85f);
+            font.setColor(1f, 0.92f, 0.75f, 1f);
+            String prompt = "Room code: " + joinCodeInput + "_";
+            glyphLayout.setText(font, prompt);
+            font.draw(batch, glyphLayout, (VIEW_W - glyphLayout.width) / 2f, 648f);
+            font.getData().setScale(0.62f);
+            font.setColor(1f, 1f, 1f, 0.8f);
+            glyphLayout.setText(font, "Type 6 letters, Enter - join, Esc - cancel");
+            font.draw(batch, glyphLayout, (VIEW_W - glyphLayout.width) / 2f, 620f);
+        } else if (!netStatus.isEmpty()) {
+            font.getData().setScale(0.66f);
+            font.setColor(0.75f, 1f, 0.75f, 0.95f);
+            glyphLayout.setText(font, netStatus);
+            font.draw(batch, glyphLayout, (VIEW_W - glyphLayout.width) / 2f, 150f);
+        }
         font.getData().setScale(1f);
         font.setColor(Color.WHITE);
     }
@@ -1998,6 +2661,9 @@ public final class OrionGame extends ApplicationAdapter {
 
     @Override
     public void dispose() {
+        if (net != null) {
+            net.disconnect(true);
+        }
         audio.dispose();
         sky.dispose();
         atlas.dispose();

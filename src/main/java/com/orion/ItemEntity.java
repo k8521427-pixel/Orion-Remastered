@@ -100,9 +100,10 @@ public final class ItemEntity {
         if (region == null) {
             return;
         }
-        float iconSize = 20f;
+        float iconSize = 14f;
         float drawX = position.x + (width - iconSize) * 0.5f;
-        float drawY = borderY - position.y - height + (height - iconSize) * 0.5f;
+        // Bottom-aligned: the dropped block lies on the ground, not above it.
+        float drawY = borderY - position.y - height;
         batch.setColor(1f, 1f, 1f, 1f);
         batch.draw(AtlasRegistry.variant(region, 0), drawX, drawY, iconSize, iconSize);
     }

@@ -2,20 +2,20 @@ package com.orion;
 
 /**
  * Port of orion.lighting.LightManager with a scaled-up and smoother falloff:
- * natural light radius 24, block lights radius x2, float propagation
+ * natural light radius 17, block lights radius x2, float propagation
  * (open air step 1, opaque blocks/walls/liquids step 1.5), so the darkness
  * gradient spreads far below the surface instead of cutting off after a few tiles.
  * Toggled off with F4.
  */
 public final class Lighting {
-    public static final float NATURAL_RADIUS = 24f;
+    public static final float NATURAL_RADIUS = 17f;
     public static final float MAGMA_RADIUS = 18f;
     public static final int MAGMA_COLOR = 16744448;
     public static final float MAGMA_LIGHTNESS = 0.8f;
     private static final int MARGIN = 32;
     private static final float OPEN_STEP = 1f;
     private static final float SOLID_STEP = 1.5f;
-    private static final float BRIGHTNESS = 0.78f;
+    private static final float BRIGHTNESS = 1.0f;
 
     public boolean enabled = true;
     public int naturalColor = 0xFFFFFF;
@@ -127,7 +127,10 @@ public final class Lighting {
         for (int x = x0; x < x1; x++) {
             int top = world.tilesY;
             for (int row = 0; row < world.tilesY; row++) {
-                if (!isOpen(world.tiles[x + row * world.tilesX])) {
+                // Water does not block the sky: a lake surface is still
+                // outdoors, so daylight reaches into the water.
+                Tile skyTile = world.tiles[x + row * world.tilesX];
+                if (!isOpen(skyTile) && skyTile.getLiquidId() != Liquids.WATER_ID) {
                     top = row;
                     break;
                 }
@@ -160,7 +163,7 @@ public final class Lighting {
                 tail = spreadNatural(x0 + lx + 1, y0 + ly, i + 1, level, tail, x0, y0, w, h);
             }
             if (ly > 0) {
-                tail = spreadNatural(x0 + lx, y0 + ly - 1, i - w, level, tail, x0, y0, w, h);
+                tail = spreadNatural(x0 + lx, y0 + ly - 1, i - w, level, tail, x0, y0, w, h, 1.9f);
             }
             if (ly + 1 < h) {
                 tail = spreadNatural(x0 + lx, y0 + ly + 1, i + w, level, tail, x0, y0, w, h);
@@ -206,7 +209,7 @@ public final class Lighting {
             int ly = i / w;
             tail = spreadBlock(x0 + lx - 1, y0 + ly, i - 1, level, tail, x0, y0, w, h, i);
             tail = spreadBlock(x0 + lx + 1, y0 + ly, i + 1, level, tail, x0, y0, w, h, i);
-            tail = spreadBlock(x0 + lx, y0 + ly - 1, i - w, level, tail, x0, y0, w, h, i);
+            tail = spreadBlock(x0 + lx, y0 + ly - 1, i - w, level, tail, x0, y0, w, h, i, 1.9f);
             tail = spreadBlock(x0 + lx, y0 + ly + 1, i + w, level, tail, x0, y0, w, h, i);
         }
 
@@ -219,7 +222,7 @@ public final class Lighting {
                 if (n > 1f) {
                     n = 1f;
                 }
-                float f = naturalLightness * n;
+                float f = naturalLightness * (float) Math.sqrt(n);
                 fr += f * ((naturalColor >> 16) & 0xFF);
                 fg += f * ((naturalColor >> 8) & 0xFF);
                 fb += f * (naturalColor & 0xFF);
@@ -256,12 +259,20 @@ public final class Lighting {
     }
 
     private int spreadNatural(int x, int row, int i, float fromLevel, int tail, int x0, int y0, int w, int h) {
+        return spreadNatural(x, row, i, fromLevel, tail, x0, y0, w, h, 1f);
+    }
+
+    private int spreadNatural(int x, int row, int i, float fromLevel, int tail, int x0, int y0, int w, int h,
+                              float stepScale) {
         int lx = x - x0;
         int ly = row - y0;
         if (lx < 0 || ly < 0 || lx >= w || ly >= h) {
             return tail;
         }
-        float level = fromLevel - (isOpen(world.tiles[x + row * world.tilesX]) ? OPEN_STEP : SOLID_STEP);
+        Tile target = world.tiles[x + row * world.tilesX];
+        float step = (target.getLiquidId() == Liquids.WATER_ID ? 0.55f
+            : isOpen(target) ? OPEN_STEP : SOLID_STEP) * stepScale;
+        float level = fromLevel - step;
         if (level <= 0.05f || level <= natLevel[i]) {
             return tail;
         }
@@ -272,12 +283,18 @@ public final class Lighting {
     }
 
     private int spreadBlock(int x, int row, int i, float fromLevel, int tail, int x0, int y0, int w, int h, int source) {
+        return spreadBlock(x, row, i, fromLevel, tail, x0, y0, w, h, source, 1f);
+    }
+
+    private int spreadBlock(int x, int row, int i, float fromLevel, int tail, int x0, int y0, int w, int h, int source,
+                            float stepScale) {
         int lx = x - x0;
         int ly = row - y0;
         if (lx < 0 || ly < 0 || lx >= w || ly >= h) {
             return tail;
         }
-        float level = fromLevel - (isOpen(world.tiles[x + row * world.tilesX]) ? OPEN_STEP : SOLID_STEP);
+        float level = fromLevel
+            - (isOpen(world.tiles[x + row * world.tilesX]) ? OPEN_STEP : SOLID_STEP) * stepScale;
         if (level <= 0.05f || level <= blkLevel[i]) {
             return tail;
         }

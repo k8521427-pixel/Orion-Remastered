@@ -44,6 +44,23 @@ public final class BlockBreaker {
         return action == ACTION_DESTROY_BLOCK;
     }
 
+    public int targetX() {
+        return destructionPositionX;
+    }
+
+    public int targetRow() {
+        return destructionPositionY;
+    }
+
+    /** Hand swing animation frames 15..18 while mining. */
+    public boolean isSwinging() {
+        return swingBusy;
+    }
+
+    public int swingFrame() {
+        return swingFrame;
+    }
+
     public float progress() {
         if (action != ACTION_DESTROY_BLOCK || destructionBlock == null || destructionBlock.strength <= 0) {
             return 0f;

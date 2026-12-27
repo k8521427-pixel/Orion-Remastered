@@ -188,7 +188,7 @@ public final class Block {
         CORE = new Block(1, 0, "CORE").unbreakable().opaque().hard().solid();
         BEDROCK = new Block(2, 2, "BEDROCK").unbreakable().opaque().hard().solid();
         OBSIDIAN = new Block(3, 1, "OBSIDIAN").strength(6f).opaque().hard().solid();
-        STONE = new Block(4, 0, "STONE").strength(4f).opaque().hard().solid();
+        STONE = new Block(4, 2, "STONE").strength(4f).opaque().hard().solid();
         COAL_ORE = new Block(5, 10, "COAL_ORE").strength(5f).opaque().hard().solid();
         IRON_ORE = new Block(6, 11, "IRON_ORE").strength(7f).opaque().hard().solid();
         GOLD_ORE = new Block(7, 12, "GOLD_ORE").strength(8f).opaque().hard().solid();
@@ -259,7 +259,7 @@ public final class Block {
         GILLIWEED_SEEDLING = new Block(73, 0, "GILLIWEED_SEEDLING");;
         PERESVET = new Block(74, 0, "PERESVET").unstable();
         COBBLESTONE = new Block(75, 2, "COBBLESTONE").strength(4f).opaque().hard().solid();
-        STALACTITE = new Block(76, 0, "STALACTITE").strength(4f);
+        STALACTITE = new Block(76, 2, "STALACTITE").strength(4f);
         LADDER = new Block(52, 7, "LADDER").strength(2f);
         GUEST_PORTAL = new Block(77, 0, "GUEST_PORTAL").strength(4f).opaque().hard().solid();
         CRYSTAL_LIFE = new Block(78, 0, "CRYSTAL_LIFE").unbreakable();

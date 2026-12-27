@@ -68,5 +68,39 @@ public final class LakesGenerator extends Generator {
                 }
             }
         }
+        ensureSurfacePond();
+    }
+
+    /** Every world gets at least one pond with water on the surface. */
+    private void ensureSurfacePond() {
+        for (int x = 0; x < world.tilesX; x++) {
+            for (int y = 35; y <= 60; y++) {
+                if (world.tiles[x + y * world.tilesX].getLiquidId() == Liquids.WATER_ID) {
+                    return;
+                }
+            }
+        }
+        int centerX = Math.max(12, Math.min(world.tilesX - 12, world.spawnPlayerX + 35));
+        int surfaceY = -1;
+        for (int y = 35; y <= 60 && surfaceY == -1; y++) {
+            if (world.tiles[centerX + y * world.tilesX].getBlockId() != 0) {
+                surfaceY = y;
+            }
+        }
+        if (surfaceY == -1) {
+            surfaceY = 46;
+        }
+        for (int dx = -6; dx <= 6; dx++) {
+            int x = centerX + dx;
+            int depth = dx >= -4 && dx <= 4 ? 3 : 2;
+            for (int dy = 0; dy < depth; dy++) {
+                Tile tile = world.tiles[x + (surfaceY + dy) * world.tilesX];
+                tile.setBlockId(0);
+                tile.setBlockData(0);
+                world.setLiquid(x, surfaceY + dy, 1);
+            }
+            world.setBlock(x, surfaceY + depth, Block.SAND);
+            world.setBlock(x, surfaceY + depth + 1, Block.CLAY);
+        }
     }
 }

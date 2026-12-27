@@ -6,8 +6,9 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
 
 public final class DesktopLauncher {
     public static void main(String[] args) {
+        System.setProperty("java.net.preferIPv4Stack", "true");
         Lwjgl3ApplicationConfiguration config = new Lwjgl3ApplicationConfiguration();
-        config.setTitle("Orion Legacy Edition - Java Port");
+        config.setTitle("Orion Remastered");
         // Automatic upscaling: fit the 1440x960 (3:2) view to the desktop and let FitViewport
         // scale it to any window size; the atlas uses linear filtering so upscaled pixels stay smooth.
         Graphics.DisplayMode display = Lwjgl3ApplicationConfiguration.getDisplayMode();

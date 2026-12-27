@@ -77,7 +77,7 @@ public final class World {
         Tile tile = tiles[x + y * tilesX];
         tile.setBlockId(block.id);
         // StalactiteBlock.initBlockData returns data unchanged (shape in bits 6-7, half in bit 0).
-        tile.setBlockData(block == Block.STALACTITE ? data : block.initBlockData(data));
+        tile.setBlockData(block == Block.STALACTITE || block == Block.CHEST ? data : block.initBlockData(data));
         if (block.hard && tile.getLiquidId() != 0) {
             removeLiquid(x, y);
         }
@@ -196,6 +196,59 @@ public final class World {
         }
     }
 
+    /**
+     * Sand and clay crumble: with no support under them they fall one tile
+     * per pass until they land on a solid block (sinking through liquid,
+     * which swaps upward). Grass/dirt (dёrn) does NOT fall. Rows grow
+     * downward, so support is at y + 1.
+     */
+    public void updateFallingBlocks(int minTileX, int maxTileX, int minTileY, int maxTileY) {
+        int x0 = Math.max(0, minTileX);
+        int x1 = Math.min(tilesX, maxTileX);
+        int y0 = Math.max(0, minTileY);
+        int y1 = Math.min(tilesY - 1, maxTileY);
+        // Bottom-up so a falling column moves as one, not tile by tile.
+        for (int y = y1 - 1; y >= y0; y--) {
+            for (int x = x0; x < x1; x++) {
+                Tile tile = tiles[x + y * tilesX];
+                int id = tile.getBlockId();
+                if (id != Block.SAND.id && id != Block.CLAY.id) {
+                    continue;
+                }
+                Tile below = tiles[x + (y + 1) * tilesX];
+                if (below.getBlockId() != 0) {
+                    continue;
+                }
+                int data = tile.getBlockData();
+                int liquidId = below.getLiquidId();
+                int liquidState = below.getLiquidState();
+                below.setBlockId(id);
+                below.setBlockData(data);
+                below.setLiquidId(0);
+                tile.setBlockId(0);
+                tile.setBlockData(0);
+                if (liquidId != 0) {
+                    tile.setLiquidId(liquidId);
+                    tile.setLiquidState(liquidState);
+                }
+                blocksChanged = true;
+                // Plants standing on the falling block follow it down.
+                if (y > 0) {
+                    Tile above = tiles[x + (y - 1) * tilesX];
+                    int aboveId = above.getBlockId();
+                    Block aboveBlock = aboveId == 0 ? null : Block.BLOCKS[aboveId];
+                    if (aboveBlock != null && aboveBlock.unstable && tile.getLiquidId() == 0) {
+                        int aboveData = above.getBlockData();
+                        tile.setBlockId(aboveId);
+                        tile.setBlockData(aboveData);
+                        above.setBlockId(0);
+                        above.setBlockData(0);
+                    }
+                }
+            }
+        }
+    }
+
     /** Port of the liquid part of World.updateTiles: tiles around the view are simulated. */
     public void updateLiquids(int minTileX, int maxTileX, int minTileY, int maxTileY) {
         int x0 = Math.max(0, minTileX);
@@ -216,6 +269,8 @@ public final class World {
             }
         }
         liquids.prevLiquidState = -1;
+        liquids.equalizeArea((x0 + x1) / 2, (y0 + y1) / 2,
+            Math.max(x1 - x0, y1 - y0) / 2);
     }
 
     public void setLiquid(int x, int y, int liquidId) {
