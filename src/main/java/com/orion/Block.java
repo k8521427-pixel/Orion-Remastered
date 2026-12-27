@@ -1,0 +1,396 @@
+package com.orion;
+
+public final class Block {
+    public static final Block[] BLOCKS = new Block[256];
+
+    public static Block CORE;
+    public static Block BEDROCK;
+    public static Block OBSIDIAN;
+    public static Block STONE;
+    public static Block COAL_ORE;
+    public static Block IRON_ORE;
+    public static Block GOLD_ORE;
+    public static Block DIAMOND_ORE;
+    public static Block FIRE_IRON_ORE;
+    public static Block IRON_STORAGE;
+    public static Block GOLD_STORAGE;
+    public static Block DIAMOND_STORAGE;
+    public static Block FIRE_IRON_STORAGE;
+    public static Block DIRT;
+    public static Block PLOWED_DIRT;
+    public static Block SAND;
+    public static Block CLAY;
+    public static Block GRASS;
+    public static Block TALL_GRASS;
+    public static Block ROSE;
+    public static Block TULPAN;
+    public static Block GELINEYA;
+    public static Block LETOCH;
+    public static Block FLOWER_SEEDLING;
+    public static Block RED_MUSHROOM;
+    public static Block TREE;
+    public static Block TREE_SEEDLING;
+    public static Block LEAVES;
+    public static Block WOOD;
+    public static Block BRICK;
+    public static Block STONE_BRICK;
+    public static Block MOSS_STONE_BRICK;
+    public static Block WOOD_PLATE;
+    public static Block STONE_PLATE;
+    public static Block BRICK_PLATE;
+    public static Block STONE_BRICK_PLATE;
+    public static Block GLASS;
+    public static Block CLOSED_WOOD_DOOR;
+    public static Block OPENED_WOOD_DOOR;
+    public static Block CLOSED_GNOME_DOOR;
+    public static Block OPENED_GNOME_DOOR;
+    public static Block CLOSED_TRAPDOOR;
+    public static Block OPENED_TRAPDOOR;
+    public static Block WORKBENCH;
+    public static Block FURNACE_OFF;
+    public static Block FURNACE_ON;
+    public static Block FURNACE_PART;
+    public static Block ANVIL;
+    public static Block ALCHEMICAL_TABLE;
+    public static Block BED;
+    public static Block CHEST;
+    public static Block TORCH;
+    public static Block SMALL_TORCH;
+    public static Block SMALL_PICTURES_0;
+    public static Block SMALL_PICTURES_1;
+    public static Block SMALL_PICTURES_2;
+    public static Block SMALL_PICTURES_3;
+    public static Block MEDIUM_PICTURES_0;
+    public static Block MEDIUM_PICTURES_1;
+    public static Block MEDIUM_PICTURES_2;
+    public static Block BIG_PICTURES_0;
+    public static Block BIG_PICTURES_1;
+    public static Block CHAIR;
+    public static Block TABLE;
+    public static Block BOOKCASE;
+    public static Block CHANDELIER;
+    public static Block BIG_WEB;
+    public static Block WEB;
+    public static Block FLEECE;
+    public static Block BLUE_CORAL;
+    public static Block GREEN_CORAL;
+    public static Block GILLIWEED_SEEDLING;
+    public static Block PERESVET;
+    public static Block COBBLESTONE;
+    public static Block STALACTITE;
+    public static Block LADDER;
+    public static Block GUEST_PORTAL;
+    public static Block CRYSTAL_LIFE;
+    public static Block CRYSTAL_LIFE_FOUNDATION;
+    public static Block FIREFLOWER;
+    public static Block OBSIDIAN_BRICK;
+    public static Block OBSIDIAN_PLATE;
+    public static Block BURNER;
+    public static Block SLUG_EGGS;
+    public static Block SLUG;
+    public static Block SLUG_COLUMN;
+    public static Block LOUVER;
+    public static Block WITCHES_MUSHROOM;
+    public static Block BOOK_SHADOWS;
+    public static Block SKULLS;
+    public static Block GARGOYLE;
+    public static Block GARGOYLE_PEDESTAL;
+    public static Block MARKER;
+    public static Block GREAT_BED;
+    public static Block GREAT_CHAIR;
+    public static Block GREAT_TABLE;
+    public static Block SHOP_EXCHANGE;
+    public static Block BANNER_BLACK;
+    public static Block BANNER_GREEN;
+    public static Block BANNER_RED;
+    public static Block BOUQUET_ROSES;
+    public static Block BIG_BOUQUET_RANDOM;
+    public static Block GLASS_BLUE;
+    public static Block GLASS_RED;
+    public static Block BANNER_ORANGE;
+    public static Block SURINOT_HOME;
+    public static Block BLUETAIL_HOME;
+    public static Block LAMP;
+    public static Block BANNER_BLUE;
+    public static Block BANNER_PURPLE;
+    public static Block BANNER_WHITE;
+    public static Block WHITE_BRICK;
+    public static Block WHITE_BRICK_PLATE;
+    public static Block WOOD_PLANKS;
+    public static Block CARROT;
+    public static Block CARROT_SEEDLING;
+    public static Block PUMPKIN;
+    public static Block PUMPKIN_SEEDLING;
+    public static Block EGGPLANT;
+    public static Block EGGPLANT_SEEDLING;
+    public static Block SHOP;
+    public static Block CANDELABRUM;
+    public static Block METAL;
+    public static Block METAL_PLATE;
+    public static Block SPIKES_TRAP;
+    public static Block SAW_TRAP;
+    public static Block FIRE_TRAP;
+    public static Block FIREBALL_TRAP;
+    public static Block ARROW_TRAP;
+    public static Block INPUT_PORTAL;
+    public static Block OUTPUT_PORTAL;
+    public static Block TOTEMS_0;
+    public static Block TOTEMS_1;
+    public static Block TOTEMS_2;
+    public static Block TOTEMS_3;
+    public static Block ALTAR;
+    public static Block ENERGY_BEAM;
+    public static Block MECHANICAL_GUARD;
+    public static Block TREASURE_CHEST_WOOD;
+    public static Block TREASURE_CHEST_GOLD;
+    public static Block WORKSHOP;
+    public static Block MEDIUM_PICTURES_3;
+    public static Block BIG_PICTURES_2;
+    public static Block BIG_PICTURES_3;
+    public static Block IRON_BED;
+    public static Block IRON_CHANDELIER_SMALL;
+    public static Block IRON_CHANDELIER;
+    public static Block CLOSED_IRON_DOOR;
+    public static Block OPENED_IRON_DOOR;
+    public static Block IRON_LADDER;
+    public static Block IRON_CHAIR;
+    public static Block IRON_TABLE;
+    public static Block GARLANDS;
+    public static Block CHRISTMAS_TREE;
+    public static Block BIG_CHRISTMAS_TREE;
+    public static Block TREASURE_CHEST_MAGIC;
+    public static Block GIFT_CHEST;
+    public static Block PILLAR;
+    public static Block STATUE;
+    public static Block THRONE;
+    public static Block BIG_PICTURES_4;
+    public static Block BIG_PICTURES_5;
+    public static Block SLIDING_PLATE_ON;
+    public static Block SLIDING_PLATE_OFF;
+
+    public final int id;
+    public final int material;
+    public final String name;
+    public float strength;
+    public boolean hard;
+    public boolean solid;
+    public boolean opaque;
+    public boolean unstable;
+
+    private Block(int id, int material, String name) {
+        this.id = id;
+        this.material = material;
+        this.name = name;
+        BLOCKS[id] = this;
+    }
+
+    public static void staticInit() {
+        CORE = new Block(1, 0, "CORE").unbreakable().opaque().hard().solid();
+        BEDROCK = new Block(2, 2, "BEDROCK").unbreakable().opaque().hard().solid();
+        OBSIDIAN = new Block(3, 1, "OBSIDIAN").strength(6f).opaque().hard().solid();
+        STONE = new Block(4, 0, "STONE").strength(4f).opaque().hard().solid();
+        COAL_ORE = new Block(5, 10, "COAL_ORE").strength(5f).opaque().hard().solid();
+        IRON_ORE = new Block(6, 11, "IRON_ORE").strength(7f).opaque().hard().solid();
+        GOLD_ORE = new Block(7, 12, "GOLD_ORE").strength(8f).opaque().hard().solid();
+        DIAMOND_ORE = new Block(8, 13, "DIAMOND_ORE").strength(9f).opaque().hard().solid();
+        FIRE_IRON_ORE = new Block(9, 14, "FIRE_IRON_ORE").strength(10f).opaque().hard().solid();
+        IRON_STORAGE = new Block(10, 11, "IRON_STORAGE").strength(4f).opaque().hard().solid();
+        GOLD_STORAGE = new Block(11, 12, "GOLD_STORAGE").strength(4f).opaque().hard().solid();
+        DIAMOND_STORAGE = new Block(12, 13, "DIAMOND_STORAGE").strength(4f).hard().solid();
+        FIRE_IRON_STORAGE = new Block(13, 14, "FIRE_IRON_STORAGE").strength(4f).opaque().hard().solid();
+        DIRT = new Block(14, 3, "DIRT").strength(2f).opaque().hard().solid();
+        PLOWED_DIRT = new Block(15, 0, "PLOWED_DIRT").strength(2f).opaque().hard().solid();
+        SAND = new Block(16, 0, "SAND").strength(1f).opaque().hard().solid();
+        CLAY = new Block(17, 3, "CLAY").strength(1.5f).opaque().hard().solid();
+        GRASS = new Block(18, 0, "GRASS").strength(2f).opaque().hard().solid();
+        TALL_GRASS = new Block(19, 0, "TALL_GRASS").unstable();
+        ROSE = new Block(20, 0, "ROSE").unstable();
+        TULPAN = new Block(21, 0, "TULPAN").unstable();
+        GELINEYA = new Block(22, 0, "GELINEYA").unstable();
+        LETOCH = new Block(23, 0, "LETOCH").unstable();
+        FLOWER_SEEDLING = new Block(24, 0, "FLOWER_SEEDLING").unstable();
+        RED_MUSHROOM = new Block(25, 0, "RED_MUSHROOM").unstable();
+        TREE = new Block(26, 0, "TREE").strength(3f);
+        TREE_SEEDLING = new Block(27, 0, "TREE_SEEDLING").strength(0.5f).unstable();
+        LEAVES = new Block(28, 0, "LEAVES");;
+        WOOD = new Block(29, 7, "WOOD").strength(3f).opaque().hard().solid();
+        BRICK = new Block(30, 2, "BRICK").strength(4f).opaque().hard().solid();
+        STONE_BRICK = new Block(31, 2, "STONE_BRICK").strength(4f).opaque().hard().solid();
+        MOSS_STONE_BRICK = new Block(32, 2, "MOSS_STONE_BRICK").strength(4f).opaque().hard().solid();
+        WOOD_PLATE = new Block(33, 7, "WOOD_PLATE").strength(3f);
+        STONE_PLATE = new Block(34, 2, "STONE_PLATE").strength(4f);
+        BRICK_PLATE = new Block(35, 2, "BRICK_PLATE").strength(4f);
+        STONE_BRICK_PLATE = new Block(36, 2, "STONE_BRICK_PLATE").strength(4f);
+        GLASS = new Block(37, 9, "GLASS").strength(0.5f).hard().solid();
+        CLOSED_WOOD_DOOR = new Block(38, 7, "CLOSED_WOOD_DOOR").strength(3f).hard();
+        OPENED_WOOD_DOOR = new Block(39, 7, "OPENED_WOOD_DOOR").strength(3f);
+        CLOSED_GNOME_DOOR = new Block(40, 7, "CLOSED_GNOME_DOOR").strength(3f).hard();
+        OPENED_GNOME_DOOR = new Block(41, 7, "OPENED_GNOME_DOOR").strength(3f);
+        CLOSED_TRAPDOOR = new Block(42, 7, "CLOSED_TRAPDOOR").strength(3f).hard();
+        OPENED_TRAPDOOR = new Block(43, 7, "OPENED_TRAPDOOR").strength(3f);
+        WORKBENCH = new Block(44, 0, "WORKBENCH").strength(3f);
+        FURNACE_OFF = new Block(45, 0, "FURNACE_OFF").strength(4f);
+        FURNACE_ON = new Block(46, 0, "FURNACE_ON").strength(4f);
+        FURNACE_PART = new Block(47, 0, "FURNACE_PART").strength(4f);
+        ANVIL = new Block(48, 0, "ANVIL").strength(5f);
+        ALCHEMICAL_TABLE = new Block(49, 0, "ALCHEMICAL_TABLE").strength(3f);
+        BED = new Block(50, 7, "BED").strength(3f);
+        CHEST = new Block(51, 0, "CHEST").strength(3f);
+        TORCH = new Block(53, 0, "TORCH").unstable();
+        SMALL_TORCH = new Block(54, 0, "SMALL_TORCH").unstable();
+        SMALL_PICTURES_0 = new Block(55, 0, "SMALL_PICTURES_0");;
+        SMALL_PICTURES_1 = new Block(56, 0, "SMALL_PICTURES_1");;
+        SMALL_PICTURES_2 = new Block(57, 0, "SMALL_PICTURES_2");;
+        SMALL_PICTURES_3 = new Block(58, 0, "SMALL_PICTURES_3");;
+        MEDIUM_PICTURES_0 = new Block(59, 0, "MEDIUM_PICTURES_0");;
+        MEDIUM_PICTURES_1 = new Block(60, 0, "MEDIUM_PICTURES_1");;
+        MEDIUM_PICTURES_2 = new Block(61, 0, "MEDIUM_PICTURES_2");;
+        BIG_PICTURES_0 = new Block(62, 0, "BIG_PICTURES_0");;
+        BIG_PICTURES_1 = new Block(63, 0, "BIG_PICTURES_1");;
+        CHAIR = new Block(64, 7, "CHAIR").strength(3f);
+        TABLE = new Block(65, 7, "TABLE").strength(3f);
+        BOOKCASE = new Block(66, 0, "BOOKCASE").strength(3f);
+        CHANDELIER = new Block(67, 11, "CHANDELIER").strength(5f);
+        BIG_WEB = new Block(68, 0, "BIG_WEB").strength(4f);
+        WEB = new Block(69, 0, "WEB").unstable();
+        FLEECE = new Block(70, 15, "FLEECE").strength(0.5f).opaque().hard().solid();
+        BLUE_CORAL = new Block(71, 2, "BLUE_CORAL").strength(3f);
+        GREEN_CORAL = new Block(72, 2, "GREEN_CORAL").strength(3f);
+        GILLIWEED_SEEDLING = new Block(73, 0, "GILLIWEED_SEEDLING");;
+        PERESVET = new Block(74, 0, "PERESVET").unstable();
+        COBBLESTONE = new Block(75, 2, "COBBLESTONE").strength(4f).opaque().hard().solid();
+        STALACTITE = new Block(76, 0, "STALACTITE").strength(4f);
+        LADDER = new Block(52, 7, "LADDER").strength(2f);
+        GUEST_PORTAL = new Block(77, 0, "GUEST_PORTAL").strength(4f).opaque().hard().solid();
+        CRYSTAL_LIFE = new Block(78, 0, "CRYSTAL_LIFE").unbreakable();
+        CRYSTAL_LIFE_FOUNDATION = new Block(79, 0, "CRYSTAL_LIFE_FOUNDATION").unbreakable().opaque().hard().solid();
+        FIREFLOWER = new Block(80, 6, "FIREFLOWER").unstable();
+        OBSIDIAN_BRICK = new Block(81, 1, "OBSIDIAN_BRICK").strength(6f).opaque().hard().solid();
+        OBSIDIAN_PLATE = new Block(82, 1, "OBSIDIAN_PLATE").strength(6f);
+        BURNER = new Block(83, 0, "BURNER").strength(4f);
+        SLUG_EGGS = new Block(84, 0, "SLUG_EGGS").strength(1f);
+        SLUG = new Block(85, 16, "SLUG");;
+        SLUG_COLUMN = new Block(86, 0, "SLUG_COLUMN").strength(3f).hard();
+        LOUVER = new Block(87, 11, "LOUVER").strength(4f);
+        WITCHES_MUSHROOM = new Block(88, 0, "WITCHES_MUSHROOM").unstable();
+        BOOK_SHADOWS = new Block(89, 0, "BOOK_SHADOWS").strength(4f);
+        SKULLS = new Block(90, 16, "SKULLS").strength(1f);
+        GARGOYLE = new Block(91, 0, "GARGOYLE").unbreakable();
+        GARGOYLE_PEDESTAL = new Block(92, 0, "GARGOYLE_PEDESTAL").unbreakable();
+        MARKER = new Block(93, 0, "MARKER").strength(3f);
+        GREAT_BED = new Block(94, 7, "GREAT_BED").strength(3f);
+        GREAT_CHAIR = new Block(95, 7, "GREAT_CHAIR").strength(3f);
+        GREAT_TABLE = new Block(96, 7, "GREAT_TABLE").strength(3f);
+        SHOP_EXCHANGE = new Block(97, 0, "SHOP_EXCHANGE").strength(6f);
+        BANNER_BLACK = new Block(98, 0, "BANNER_BLACK").strength(1f);
+        BANNER_GREEN = new Block(99, 0, "BANNER_GREEN").strength(1f);
+        BANNER_RED = new Block(100, 0, "BANNER_RED").strength(1f);
+        BOUQUET_ROSES = new Block(101, 0, "BOUQUET_ROSES").strength(1f);
+        BIG_BOUQUET_RANDOM = new Block(102, 0, "BIG_BOUQUET_RANDOM").strength(1f);
+        GLASS_BLUE = new Block(103, 9, "GLASS_BLUE").strength(0.5f).hard().solid();
+        GLASS_RED = new Block(104, 9, "GLASS_RED").strength(0.5f).hard().solid();
+        BANNER_ORANGE = new Block(105, 0, "BANNER_ORANGE").strength(1f);
+        SURINOT_HOME = new Block(106, 0, "SURINOT_HOME").strength(1f);
+        BLUETAIL_HOME = new Block(107, 0, "BLUETAIL_HOME").strength(1f);
+        LAMP = new Block(108, 0, "LAMP").strength(1f);
+        BANNER_BLUE = new Block(109, 0, "BANNER_BLUE").strength(1f);
+        BANNER_PURPLE = new Block(110, 0, "BANNER_PURPLE").strength(1f);
+        BANNER_WHITE = new Block(111, 0, "BANNER_WHITE").strength(1f);
+        WHITE_BRICK = new Block(112, 2, "WHITE_BRICK").strength(4f).opaque().hard().solid();
+        WHITE_BRICK_PLATE = new Block(113, 2, "WHITE_BRICK_PLATE").strength(4f);
+        WOOD_PLANKS = new Block(114, 7, "WOOD_PLANKS").strength(3f).hard().solid();
+        CARROT = new Block(115, 0, "CARROT").strength(1f);
+        CARROT_SEEDLING = new Block(116, 0, "CARROT_SEEDLING").unstable();
+        PUMPKIN = new Block(117, 0, "PUMPKIN").strength(1f);
+        PUMPKIN_SEEDLING = new Block(118, 0, "PUMPKIN_SEEDLING").unstable();
+        EGGPLANT = new Block(119, 0, "EGGPLANT").strength(1f);
+        EGGPLANT_SEEDLING = new Block(120, 0, "EGGPLANT_SEEDLING").unstable();
+        SHOP = new Block(121, 0, "SHOP").strength(6f);
+        CANDELABRUM = new Block(122, 0, "CANDELABRUM").strength(4f);
+        METAL = new Block(123, 11, "METAL").strength(4f).opaque().hard().solid();
+        METAL_PLATE = new Block(124, 11, "METAL_PLATE").strength(4f);
+        SPIKES_TRAP = new Block(125, 11, "SPIKES_TRAP").strength(4f).opaque().hard().solid();
+        SAW_TRAP = new Block(126, 0, "SAW_TRAP").strength(4f).opaque().hard().solid();
+        FIRE_TRAP = new Block(127, 0, "FIRE_TRAP").strength(4f).opaque().hard().solid();
+        FIREBALL_TRAP = new Block(128, 0, "FIREBALL_TRAP").strength(4f).opaque().hard().solid();
+        ARROW_TRAP = new Block(129, 11, "ARROW_TRAP").strength(4f).opaque().hard().solid();
+        INPUT_PORTAL = new Block(130, 0, "INPUT_PORTAL").strength(4f);
+        OUTPUT_PORTAL = new Block(131, 0, "OUTPUT_PORTAL").strength(4f);
+        TOTEMS_0 = new Block(132, 0, "TOTEMS_0").strength(3f);
+        TOTEMS_1 = new Block(133, 0, "TOTEMS_1").strength(3f);
+        TOTEMS_2 = new Block(134, 0, "TOTEMS_2").strength(3f);
+        TOTEMS_3 = new Block(135, 0, "TOTEMS_3").strength(3f);
+        ALTAR = new Block(136, 0, "ALTAR").strength(4f);
+        ENERGY_BEAM = new Block(137, 0, "ENERGY_BEAM").strength(4f).hard().solid();
+        MECHANICAL_GUARD = new Block(138, 0, "MECHANICAL_GUARD").strength(4f);
+        TREASURE_CHEST_WOOD = new Block(139, 0, "TREASURE_CHEST_WOOD").strength(3f);
+        TREASURE_CHEST_GOLD = new Block(140, 0, "TREASURE_CHEST_GOLD").strength(3f);
+        WORKSHOP = new Block(141, 0, "WORKSHOP").strength(6f);
+        MEDIUM_PICTURES_3 = new Block(142, 0, "MEDIUM_PICTURES_3");;
+        BIG_PICTURES_2 = new Block(143, 0, "BIG_PICTURES_2");;
+        BIG_PICTURES_3 = new Block(144, 0, "BIG_PICTURES_3");;
+        IRON_BED = new Block(145, 11, "IRON_BED").strength(4f);
+        IRON_CHANDELIER_SMALL = new Block(146, 11, "IRON_CHANDELIER_SMALL").strength(4f);
+        IRON_CHANDELIER = new Block(147, 11, "IRON_CHANDELIER").strength(4f);
+        CLOSED_IRON_DOOR = new Block(148, 11, "CLOSED_IRON_DOOR").strength(4f).hard();
+        OPENED_IRON_DOOR = new Block(149, 11, "OPENED_IRON_DOOR").strength(4f);
+        IRON_LADDER = new Block(150, 11, "IRON_LADDER").strength(4f);
+        IRON_CHAIR = new Block(151, 11, "IRON_CHAIR").strength(4f);
+        IRON_TABLE = new Block(152, 11, "IRON_TABLE").strength(4f);
+        GARLANDS = new Block(153, 0, "GARLANDS").strength(1f);
+        CHRISTMAS_TREE = new Block(154, 0, "CHRISTMAS_TREE").strength(4f);
+        BIG_CHRISTMAS_TREE = new Block(155, 0, "BIG_CHRISTMAS_TREE").strength(4f);
+        TREASURE_CHEST_MAGIC = new Block(156, 0, "TREASURE_CHEST_MAGIC").strength(3f);
+        GIFT_CHEST = new Block(157, 0, "GIFT_CHEST").strength(3f);
+        PILLAR = new Block(158, 2, "PILLAR").strength(4f);
+        STATUE = new Block(159, 2, "STATUE").strength(4f);
+        THRONE = new Block(160, 0, "THRONE").strength(4f);
+        BIG_PICTURES_4 = new Block(161, 0, "BIG_PICTURES_4");;
+        BIG_PICTURES_5 = new Block(162, 0, "BIG_PICTURES_5");;
+        SLIDING_PLATE_ON = new Block(163, 0, "SLIDING_PLATE_ON").strength(2f);
+        SLIDING_PLATE_OFF = new Block(164, 0, "SLIDING_PLATE_OFF").strength(2f);
+    }
+
+    public String textureName() {
+        return "block_" + id;
+    }
+
+    public int initBlockData(int param) {
+        param &= 63;
+        return param | Random.nextInt(0, 3) << 6;
+    }
+
+    private Block strength(float value) {
+        strength = value;
+        return this;
+    }
+
+    private Block unbreakable() {
+        strength = Float.MAX_VALUE;
+        return this;
+    }
+
+    private Block opaque() {
+        opaque = true;
+        return this;
+    }
+
+    private Block hard() {
+        hard = true;
+        return this;
+    }
+
+    private Block solid() {
+        solid = true;
+        return this;
+    }
+
+    private Block unstable() {
+        unstable = true;
+        return this;
+    }
+
+    static {
+        staticInit();
+    }
+}

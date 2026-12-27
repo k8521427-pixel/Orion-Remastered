@@ -1,0 +1,6 @@
+﻿.gradle/
+build/
+**/bin/
+**/obj/
+*_preview.png
+orion_*_check*.png

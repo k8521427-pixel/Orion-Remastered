@@ -1,0 +1,12 @@
+colliders
+earth_mobs
+earth_sky
+earth_unique_mobs
+effects
+fly_ship
+general_mobs
+items
+npc
+player
+projectiles
+tiles
