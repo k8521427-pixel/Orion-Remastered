@@ -59,7 +59,7 @@ public void update(float dt, boolean mouseDown, float mouseTileX, float mouseTil
                 z.x += step;
             } else if (grounded && !collides(z.x, z.y - World.TILE)) {
                 // Jump onto the block instead of teleporting up.
-                z.vy = -340f;
+                z.vy = -416f; // 3-block jump, like the player scale
             }
         }
         z.vy = Math.min(z.vy + 900f * dt, 500f);

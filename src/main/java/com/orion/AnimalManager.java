@@ -19,6 +19,11 @@ public final class AnimalManager {
         float stateTimer;
         boolean moving;
         boolean special;
+        float vy;
+        int health;
+        float hitCooldown;
+        float panicTimer;
+        float attackCooldown;
     }
 
     private final World world;
@@ -56,10 +61,15 @@ public final class AnimalManager {
         a.y = (row - 1) * World.TILE;
         a.dir = Random.nextInt(0, 1) == 0 ? -1 : 1;
         a.stateTimer = 2f + Random.nextInt(0, 3);
+        a.health = switch (kind) {
+            case HARE -> 10;
+            case MARMOT -> 15;
+            case BOAR -> 30;
+        };
         animals.add(a);
     }
 
-    public void update(float dt) {
+    public void update(float dt, boolean mouseDown, float mouseX, float mouseY) {
         spawnTimer -= dt;
         if (spawnTimer <= 0f) {
             spawnTimer = 6f;
@@ -91,19 +101,70 @@ public final class AnimalManager {
                     a.dir = -a.dir;
                 }
             }
+            a.hitCooldown -= dt;
+            a.panicTimer -= dt;
+            if (mouseDown && a.hitCooldown <= 0f
+                && mouseX > a.x - 10f && mouseX < a.x + 42f
+                && mouseY > a.y - 20f && mouseY < a.y + World.TILE) {
+                a.hitCooldown = 0.35f;
+                a.health -= 10;
+                a.panicTimer = 3f;
+                a.dir = a.kind == Kind.BOAR ? (dx > 0 ? 1 : -1) : (dx > 0 ? -1 : 1);
+                a.x += a.dir * 12f;
+                a.vy = -180f;
+                if (a.health <= 0) {
+                    animals.remove(i);
+                    continue;
+                }
+            }
+            boolean panic = a.panicTimer > 0f;
+            if (panic) {
+                a.moving = true;
+                a.special = false;
+                if (a.kind == Kind.BOAR) {
+                    // Angry boar charges the player and hits for damage.
+                    a.dir = dx > 0 ? 1 : -1;
+                    a.attackCooldown -= dt;
+                    if (Math.abs(dx) < 44f && a.attackCooldown <= 0f) {
+                        a.attackCooldown = 1f;
+                        player.damage(8);
+                    }
+                }
+            }
+            // Gravity and jumping: animals jump up a block instead of
+            // floating up slopes.
+            int tx = Math.max(1, Math.min(world.tilesX - 2, (int) ((a.x + 16f) / World.TILE)));
+            int row = surfaceRow(tx);
+            float groundY = row > 0 ? (row - 1) * World.TILE : a.y;
+            boolean grounded = a.y >= groundY - 1f && a.vy >= 0f;
             if (a.moving) {
                 float speed = switch (a.kind) {
-                    case HARE -> flee ? 150f : 70f;
-                    case MARMOT -> flee ? 110f : 45f;
-                    case BOAR -> 40f;
+                    case HARE -> (flee || panic) ? 160f : 70f;
+                    case MARMOT -> (flee || panic) ? 120f : 45f;
+                    case BOAR -> panic ? 110f : 40f;
                 };
-                a.x += a.dir * speed * dt;
-                int tx = Math.max(1, Math.min(world.tilesX - 2, (int) (a.x / World.TILE)));
-                int row = surfaceRow(tx);
-                if (row > 0) {
-                    float targetY = (row - 1) * World.TILE;
-                    a.y += (targetY - a.y) * Math.min(1f, dt * 8f);
+                int aheadTx = Math.max(1, Math.min(world.tilesX - 2,
+                    (int) ((a.x + 16f + a.dir * 24f) / World.TILE)));
+                int aheadRow = surfaceRow(aheadTx);
+                int jumpBlocks = a.kind == Kind.HARE ? 4 : 3;
+                if (grounded && aheadRow > 0 && aheadRow < row
+                    && row - aheadRow <= jumpBlocks) {
+                    // Jump height: 3 blocks, hare 4 blocks.
+                    a.vy = a.kind == Kind.HARE ? -480f : -416f;
+                    grounded = false;
                 }
+                a.x += a.dir * speed * dt;
+            }
+            if (!grounded || a.y < groundY) {
+                a.vy = Math.min(a.vy + 900f * dt, 520f);
+                a.y += a.vy * dt;
+                if (a.y >= groundY) {
+                    a.y = groundY;
+                    a.vy = 0f;
+                }
+            } else {
+                a.y = groundY;
+                a.vy = 0f;
             }
         }
     }

@@ -1316,7 +1316,10 @@ public final class OrionGame extends ApplicationAdapter {
         handlePlayerEvents();
         updateItemEntities(dt);
         updateWorldSimulation(dt);
-        animalManager.update(dt);
+        animalManager.update(dt,
+            Gdx.input.isButtonPressed(Input.Buttons.LEFT) && cursorInWorld(),
+            targetTx * World.TILE + World.TILE / 2f,
+            targetRow * World.TILE + World.TILE / 2f);
         zombieManager.update(dt,
             Gdx.input.isButtonPressed(Input.Buttons.LEFT) && cursorInWorld(),
             targetTx * World.TILE + World.TILE / 2f,
