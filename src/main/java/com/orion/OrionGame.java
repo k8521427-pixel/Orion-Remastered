@@ -128,6 +128,9 @@ public final class OrionGame extends ApplicationAdapter {
     private int targetRow = -1;
     private boolean targetInReach;
     private boolean inventoryOpen;
+    private final Inventory.Slot heldSlot = new Inventory.Slot();
+    private final java.util.HashMap<Long, Inventory.Slot[]> chests = new java.util.HashMap<>();
+    private Inventory.Slot[] openChest;
     private boolean adminOpen;
     private int craftCategory = 5;
     private int craftScroll;
@@ -448,9 +451,15 @@ public final class OrionGame extends ApplicationAdapter {
                             batch.setColor(lr * dim, lg * dim, lb * dim, 1f);
                         }
                         if (blockId == Block.CHEST.id) {
-                            if ((data & 1) == 0) {
-                                batch.draw(region.texture, drawX, drawY, World.TILE * 2f * breakScale, World.TILE * breakScale);
-                            }
+                            // Two parts, one block each: left half draws the
+                            // left part of the texture, right half the right.
+                            TextureRegion full = region.texture;
+                            int halfW = full.getRegionWidth() / 2;
+                            TextureRegion half = new TextureRegion(full.getTexture(),
+                                full.getRegionX() + ((data & 1) == 0 ? 0 : halfW),
+                                full.getRegionY(), halfW, full.getRegionHeight());
+                            batch.draw(half, drawX, drawY,
+                                World.TILE * breakScale, World.TILE * breakScale);
                         } else if (blockId == Block.TREE.id && region.grid != null) {
                             batch.draw(region.grid[data & 3][(data >> 6) & 3], drawX, drawY, World.TILE, World.TILE);
                         } else if (blockId == Block.STALACTITE.id && region.grid != null) {
@@ -848,6 +857,19 @@ public final class OrionGame extends ApplicationAdapter {
         drawInventoryCaptions(px, py);
         drawInventoryCloseButton(px, py);
         drawCraftingPanel(px, py);
+        if (openChest != null) {
+            drawChestPanel();
+        }
+        if (!heldSlot.isEmpty()) {
+            TextureRegion icon = slotIcon(heldSlot);
+            drawIconFit(icon, virtualX() - 16f, virtualY() - 16f, 32f, 32f);
+            if (heldSlot.count > 1) {
+                font.getData().setScale(0.55f);
+                font.draw(batch, Integer.toString(heldSlot.count),
+                    virtualX() + 6f, virtualY() - 8f);
+                font.getData().setScale(1f);
+            }
+        }
     }
 
     private void drawInventoryCaptions(float px, float py) {
@@ -1117,6 +1139,22 @@ public final class OrionGame extends ApplicationAdapter {
         if (!targetInReach) {
             return;
         }
+        Tile targetTile = world.tiles[targetTx + targetRow * world.tilesX];
+        if (targetTile.getBlockId() == Block.CHEST.id) {
+            int leftX = (targetTile.getBlockData() & 1) == 0 ? targetTx : targetTx - 1;
+            long key = ((long) leftX << 32) | (targetRow & 0xffffffffL);
+            openChest = chests.computeIfAbsent(key, k -> {
+                Inventory.Slot[] slots = new Inventory.Slot[27];
+                for (int i = 0; i < slots.length; i++) {
+                    slots[i] = new Inventory.Slot();
+                }
+                return slots;
+            });
+            inventoryOpen = true;
+            audio.playClick();
+            addChat("Chest opened");
+            return;
+        }
         Block block = inventory.selectedBlock();
         if (block == null) {
             return;
@@ -1325,6 +1363,9 @@ public final class OrionGame extends ApplicationAdapter {
         if (Gdx.input.isKeyJustPressed(Input.Keys.E)) {
             toggleInventory();
         }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.Q) && !inventoryOpen) {
+            dropSelectedItem();
+        }
         for (int i = 0; i < Inventory.HOTBAR_SIZE; i++) {
             if (Gdx.input.isKeyJustPressed(Input.Keys.NUM_1 + i)) {
                 if (inventory.selected != i) {
@@ -1336,20 +1377,22 @@ public final class OrionGame extends ApplicationAdapter {
         if (Gdx.input.isButtonJustPressed(Input.Buttons.LEFT)) {
             float vx = virtualX();
             float vy = virtualY();
-            if (inventoryOpen && handleInventoryClick(vx, vy)) {
+            if (inventoryOpen && openChest != null && handleChestClick(vx, vy)) {
+                // consumed by the chest window
+            } else if (inventoryOpen && handleInventoryClick(vx, vy)) {
                 // consumed by the inventory window / crafting panel
             } else {
                 int slot = slotAt(vx, vy);
                 if (slot >= 0) {
-                    if (slot < Inventory.HOTBAR_SIZE) {
+                    if (inventoryOpen) {
+                        // Click once to pick the stack up, it follows the
+                        // cursor, click again to put it down / swap / merge.
+                        clickSlotWithHeld(slot);
+                        rebuildCraftList();
+                    } else if (slot < Inventory.HOTBAR_SIZE) {
                         inventory.selected = slot;
-                    } else {
-                        inventory.swapWithSelected(slot);
                     }
                     audio.playClick();
-                    if (inventoryOpen) {
-                        rebuildCraftList();
-                    }
                 } else {
                     int topSlot = topSlotAt(vx, vy);
                     if (topSlot >= 0) {
@@ -1371,6 +1414,7 @@ public final class OrionGame extends ApplicationAdapter {
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             if (inventoryOpen) {
                 inventoryOpen = false;
+                openChest = null;
                 breaker.reset();
                 audio.playClick();
             } else {
@@ -1380,6 +1424,158 @@ public final class OrionGame extends ApplicationAdapter {
                 audio.playClick();
             }
         }
+    }
+
+    private static final float CHEST_SLOT = 40f;
+
+    private float chestPanelX() {
+        return (VIEW_W - 9 * CHEST_SLOT) / 2f;
+    }
+
+    private float chestPanelY() {
+        return VIEW_H - 3 * CHEST_SLOT - 70f;
+    }
+
+    private void drawChestPanel() {
+        float px = chestPanelX();
+        float py = chestPanelY();
+        batch.setColor(0f, 0f, 0f, 0.75f);
+        batch.draw(pixel, px - 10f, py - 10f, 9 * CHEST_SLOT + 20f, 3 * CHEST_SLOT + 50f);
+        batch.setColor(Color.WHITE);
+        font.getData().setScale(0.6f);
+        font.draw(batch, "Chest", px, py + 3 * CHEST_SLOT + 32f);
+        font.getData().setScale(1f);
+        for (int i = 0; i < openChest.length; i++) {
+            float sx = px + (i % 9) * CHEST_SLOT;
+            float sy = py + (2 - i / 9) * CHEST_SLOT;
+            batch.setColor(1f, 1f, 1f, 0.25f);
+            batch.draw(pixel, sx + 1f, sy + 1f, CHEST_SLOT - 2f, CHEST_SLOT - 2f);
+            batch.setColor(Color.WHITE);
+            TextureRegion icon = slotIcon(openChest[i]);
+            drawIconFit(icon, sx + 4f, sy + 4f, CHEST_SLOT - 8f, CHEST_SLOT - 8f);
+            if (openChest[i].count > 1) {
+                font.getData().setScale(0.5f);
+                font.draw(batch, Integer.toString(openChest[i].count), sx + 24f, sy + 14f);
+                font.getData().setScale(1f);
+            }
+        }
+    }
+
+    private boolean handleChestClick(float vx, float vy) {
+        float px = chestPanelX();
+        float py = chestPanelY();
+        for (int i = 0; i < openChest.length; i++) {
+            float sx = px + (i % 9) * CHEST_SLOT;
+            float sy = py + (2 - i / 9) * CHEST_SLOT;
+            if (vx >= sx && vx < sx + CHEST_SLOT && vy >= sy && vy < sy + CHEST_SLOT) {
+                clickSlotObjectWithHeld(openChest[i]);
+                audio.playClick();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void clickSlotObjectWithHeld(Inventory.Slot slot) {
+        if (heldSlot.isEmpty()) {
+            copySlot(slot, heldSlot);
+            slot.block = null;
+            slot.itemTexture = null;
+            slot.itemName = null;
+            slot.count = 0;
+            return;
+        }
+        if (slot.isEmpty()) {
+            copySlot(heldSlot, slot);
+            clearHeld();
+            return;
+        }
+        boolean same = slot.block == heldSlot.block
+            && java.util.Objects.equals(slot.itemTexture, heldSlot.itemTexture);
+        if (same) {
+            int move = Math.min(Inventory.MAX_STACK - slot.count, heldSlot.count);
+            slot.count += move;
+            heldSlot.count -= move;
+            if (heldSlot.count <= 0) {
+                clearHeld();
+            }
+            return;
+        }
+        Inventory.Slot tmp = new Inventory.Slot();
+        copySlot(slot, tmp);
+        copySlot(heldSlot, slot);
+        copySlot(tmp, heldSlot);
+    }
+
+    private void clickSlotWithHeld(int index) {
+        Inventory.Slot slot = inventory.slots[index];
+        if (heldSlot.isEmpty()) {
+            copySlot(slot, heldSlot);
+            slot.block = null;
+            slot.itemTexture = null;
+            slot.itemName = null;
+            slot.count = 0;
+            return;
+        }
+        if (slot.isEmpty()) {
+            copySlot(heldSlot, slot);
+            clearHeld();
+            return;
+        }
+        boolean same = slot.block == heldSlot.block
+            && java.util.Objects.equals(slot.itemTexture, heldSlot.itemTexture);
+        if (same) {
+            int move = Math.min(Inventory.MAX_STACK - slot.count, heldSlot.count);
+            slot.count += move;
+            heldSlot.count -= move;
+            if (heldSlot.count <= 0) {
+                clearHeld();
+            }
+            return;
+        }
+        Inventory.Slot tmp = new Inventory.Slot();
+        copySlot(slot, tmp);
+        copySlot(heldSlot, slot);
+        copySlot(tmp, heldSlot);
+    }
+
+    private static void copySlot(Inventory.Slot from, Inventory.Slot to) {
+        to.block = from.block;
+        to.itemTexture = from.itemTexture;
+        to.itemName = from.itemName;
+        to.count = from.count;
+    }
+
+    private void clearHeld() {
+        heldSlot.block = null;
+        heldSlot.itemTexture = null;
+        heldSlot.itemName = null;
+        heldSlot.count = 0;
+    }
+
+    /** Q throws one item from the selected hotbar slot in front of the player. */
+    private void dropSelectedItem() {
+        Inventory.Slot slot = inventory.slots[inventory.selected];
+        if (slot.isEmpty()) {
+            return;
+        }
+        ItemEntity item = new ItemEntity(
+            player.center.x + player.direction * 24f, player.center.y - 16f,
+            slot.block, 0);
+        item.itemTexture = slot.itemTexture;
+        item.itemName = slot.itemName;
+        item.velocity.x = player.direction * 3f;
+        item.velocity.y = -3f;
+        item.pickupDelay = 1.2f;
+        world.itemEntities.add(item);
+        slot.count--;
+        if (slot.count <= 0) {
+            slot.block = null;
+            slot.itemTexture = null;
+            slot.itemName = null;
+            slot.count = 0;
+        }
+        audio.playClick();
     }
 
     private void updateItemEntities(float dt) {

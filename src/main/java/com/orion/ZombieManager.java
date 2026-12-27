@@ -45,13 +45,7 @@ private boolean collides(float x, float y) {
 }
 
 public void update(float dt, boolean mouseDown, float mouseTileX, float mouseTileY) {
-    spawnTimer -= dt;
-    if (spawnTimer <= 0f) {
-        spawnTimer = 20f;
-        if (zombies.size() < 3) {
-            spawn();
-        }
-    }
+    // Zombie spawning removed at the user request; autotest spawnAt stays.
     for (int i = zombies.size() - 1; i >= 0; i--) {
         Zombie z = zombies.get(i);
         z.attackCooldown -= dt;

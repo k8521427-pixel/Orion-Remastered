@@ -96,6 +96,17 @@ public final class Liquids {
         }
         tile.setLiquidTimeCounter(liquidId == MAGMA_ID ? 3 : 0);
         int amount = amount(tile);
+        // A falling tile that landed (solid or full below) is no longer
+        // falling; leaving the flag on froze the whole connected body,
+        // because the volume solver skipped bodies containing falling water.
+        if (tile.getLiquidState() == FALLING_STATE && y + 1 < world.tilesY) {
+            Tile below = world.tiles[x + (y + 1) * world.tilesX];
+            boolean landed = !canFlowInto(below)
+                || (below.getLiquidId() == liquidId && amount(below) >= 8);
+            if (landed) {
+                tile.setLiquidState(SOURCE_STATE);
+            }
+        }
         // Flow down.
         if (y + 1 < world.tilesY) {
             Tile below = world.tiles[x + (y + 1) * world.tilesX];
@@ -272,7 +283,7 @@ public final class Liquids {
                 queue.add(start);
                 visited.add(start);
                 boolean falling = false;
-                while (!queue.isEmpty() && body.size() < 4000) {
+                while (!queue.isEmpty() && body.size() < 20000) {
                     int i = queue.poll();
                     body.add(i);
                     Tile t = world.tiles[i];
@@ -294,8 +305,16 @@ public final class Liquids {
                         }
                     }
                 }
-                if (falling || body.size() >= 4000) {
+                if (body.size() >= 20000) {
                     continue;
+                }
+                // Falling tiles keep flowing cell by cell; the rest of the
+                // body still equalises instead of freezing with them.
+                if (falling) {
+                    body.removeIf(i -> world.tiles[i].getLiquidState() == FALLING_STATE);
+                    if (body.isEmpty()) {
+                        continue;
+                    }
                 }
                 // Also include empty tiles the body can spread into at its
                 // own level and below, so volume can claim the full space.
@@ -310,6 +329,22 @@ public final class Liquids {
                         if (nx < x0 || nx > x1 || ny < y0 || ny > y1) continue;
                         Tile t = world.tiles[nx + ny * world.tilesX];
                         if (t.getLiquidId() == 0 && canFlowInto(t)) {
+                            // Empty air above the surface is not part of the
+                            // volume: including it spread the remainder over
+                            // surface tiles and left air bubbles inside.
+                            // Enclosed pockets (something above) still count.
+                            if (d[1] == -1 && ny - 1 >= 0) {
+                                Tile aboveEmpty = world.tiles[nx + (ny - 1) * world.tilesX];
+                                boolean openSides = nx - 1 >= 0 && nx + 1 < world.tilesX
+                                    && world.tiles[nx - 1 + ny * world.tilesX].getLiquidId() == 0
+                                    && canFlowInto(world.tiles[nx - 1 + ny * world.tilesX])
+                                    && world.tiles[nx + 1 + ny * world.tilesX].getLiquidId() == 0
+                                    && canFlowInto(world.tiles[nx + 1 + ny * world.tilesX]);
+                                if (aboveEmpty.getLiquidId() == 0 && canFlowInto(aboveEmpty)
+                                    && openSides) {
+                                    continue;
+                                }
+                            }
                             space.add(nx + ny * world.tilesX);
                         }
                     }

@@ -20,6 +20,9 @@ public final class ItemEntity {
     public static final int SIZE = World.TILE;
 
     public final Block block;
+    public String itemTexture;
+    public String itemName;
+    public float pickupDelay;
     public final int width = SIZE;
     public final int height = SIZE;
     public final Vec2 position = new Vec2();
@@ -44,6 +47,9 @@ public final class ItemEntity {
 
     public void update(World world, CharacterModel player, Inventory inventory) {
         pickedUp = false;
+        if (pickupDelay > 0f) {
+            pickupDelay -= 1f / 60f;
+        }
         splashEvent = 0;
         if (!active) {
             return;
@@ -87,16 +93,19 @@ public final class ItemEntity {
             && position.x + width + RADIUS_ACTIVITY >= player.position.x
             && position.y - RADIUS_ACTIVITY <= player.position.y + CharacterModel.HEIGHT
             && position.y + height + RADIUS_ACTIVITY >= player.position.y
-            && inventory.canAdd(block)) {
+            && pickupDelay <= 0f
+            && (block != null ? inventory.canAdd(block) : inventory.canAddItem(itemTexture))) {
             needFlyToPlayer = true;
-            if (inventory.add(block)) {
+            if (block != null ? inventory.add(block) : inventory.addItem(itemTexture, itemName)) {
                 pickedUp = true;
             }
         }
     }
 
     public void render(SpriteBatch batch, AtlasRegistry atlas, float borderY) {
-        AtlasRegistry.Region region = atlas.get("tiles/block_" + block.id);
+        AtlasRegistry.Region region = block != null
+            ? atlas.get("tiles/block_" + block.id)
+            : atlas.get("items/" + itemTexture);
         if (region == null) {
             return;
         }
