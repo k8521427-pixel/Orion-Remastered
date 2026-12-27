@@ -145,7 +145,7 @@ public final class OrionGame extends ApplicationAdapter {
     private final java.util.ArrayList<FallingBlock> fallingBlocks = new java.util.ArrayList<>();
 
     private ZombieManager zombieManager;
-    private float autosaveTimer = 30f;
+    private AnimalManager animalManager;
 
     /** Sand/clay in mid-fall: drawn at pixel height, lands as a tile. */
     private static final class FallingBlock {
@@ -286,9 +286,7 @@ public final class OrionGame extends ApplicationAdapter {
         computeSpawn();
         player = new CharacterModel(spawnPosX, spawnPosY);
         zombieManager = new ZombieManager(world, player);
-        if (System.getProperty("orion.newWorld") == null) {
-            WorldSave.load(world, player, inventory);
-        }
+        animalManager = new AnimalManager(world, player);
         System.out.println("ORION world tiles=" + world.tilesX + "x" + world.tilesY
             + " position=" + spawnPosX + "," + spawnPosY);
         String playerName = System.getProperty("orion.name",
@@ -490,7 +488,8 @@ public final class OrionGame extends ApplicationAdapter {
         particles.render(batch, borderY);
         drawTargetOverlay(borderY);
         drawRemotePlayers(borderY);
-        zombieManager.draw(batch, atlas, borderY);
+        animalManager.draw(batch, atlas, borderY);
+            zombieManager.draw(batch, atlas, borderY);
         drawPlayer();
         // Liquids are drawn last, in front of the characters: a player in
         // water is behind the water, not on top of it.
@@ -1317,17 +1316,11 @@ public final class OrionGame extends ApplicationAdapter {
         handlePlayerEvents();
         updateItemEntities(dt);
         updateWorldSimulation(dt);
+        animalManager.update(dt);
         zombieManager.update(dt,
             Gdx.input.isButtonPressed(Input.Buttons.LEFT) && cursorInWorld(),
             targetTx * World.TILE + World.TILE / 2f,
             targetRow * World.TILE + World.TILE / 2f);
-        autosaveTimer -= dt;
-        if (autosaveTimer <= 0f) {
-            autosaveTimer = 30f;
-            if (!net.connected || net.host) {
-                WorldSave.save(world, player, inventory);
-            }
-        }
         if (Gdx.input.isKeyJustPressed(Input.Keys.LEFT_BRACKET)) {
             sky.gameTime -= 120000f;
             if (sky.gameTime < 0f) {
