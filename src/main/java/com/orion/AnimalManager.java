@@ -110,7 +110,9 @@ public final class AnimalManager {
                 a.health -= 10;
                 a.panicTimer = 3f;
                 a.dir = a.kind == Kind.BOAR ? (dx > 0 ? 1 : -1) : (dx > 0 ? -1 : 1);
-                a.x += a.dir * 12f;
+                if (!collides(a.x + a.dir * 12f, a.y)) {
+                    a.x += a.dir * 12f;
+                }
                 a.vy = -180f;
                 if (a.health <= 0) {
                     animals.remove(i);
@@ -131,42 +133,63 @@ public final class AnimalManager {
                     }
                 }
             }
-            // Gravity and jumping: animals jump up a block instead of
-            // floating up slopes.
-            int tx = Math.max(1, Math.min(world.tilesX - 2, (int) ((a.x + 16f) / World.TILE)));
-            int row = surfaceRow(tx);
-            float groundY = row > 0 ? (row - 1) * World.TILE : a.y;
-            boolean grounded = a.y >= groundY - 1f && a.vy >= 0f;
+            // Real AABB physics: no snapping to the surface, so a stuck
+            // animal is never teleported on top of blocks. It jumps when
+            // the way is blocked and turns around when it cannot jump.
+            boolean grounded = collides(a.x, a.y + 1f);
             if (a.moving) {
                 float speed = switch (a.kind) {
                     case HARE -> (flee || panic) ? 160f : 70f;
                     case MARMOT -> (flee || panic) ? 120f : 45f;
                     case BOAR -> panic ? 110f : 40f;
                 };
-                int aheadTx = Math.max(1, Math.min(world.tilesX - 2,
-                    (int) ((a.x + 16f + a.dir * 24f) / World.TILE)));
-                int aheadRow = surfaceRow(aheadTx);
-                int jumpBlocks = a.kind == Kind.HARE ? 4 : 3;
-                if (grounded && aheadRow > 0 && aheadRow < row
-                    && row - aheadRow <= jumpBlocks) {
-                    // Jump height: 3 blocks, hare 4 blocks.
+                float step = a.dir * speed * dt;
+                if (!collides(a.x + step, a.y)) {
+                    a.x += step;
+                } else if (grounded && !collides(a.x, a.y - World.TILE)) {
                     a.vy = a.kind == Kind.HARE ? -480f : -416f;
-                    grounded = false;
+                } else if (grounded) {
+                    a.dir = -a.dir;
                 }
-                a.x += a.dir * speed * dt;
             }
-            if (!grounded || a.y < groundY) {
-                a.vy = Math.min(a.vy + 900f * dt, 520f);
-                a.y += a.vy * dt;
-                if (a.y >= groundY) {
-                    a.y = groundY;
-                    a.vy = 0f;
-                }
+            a.vy = Math.min(a.vy + 900f * dt, 520f);
+            float dy = a.vy * dt;
+            if (!collides(a.x, a.y + dy)) {
+                a.y += dy;
             } else {
-                a.y = groundY;
+                if (dy > 0f) {
+                    // Land exactly on the block top, never inside it.
+                    float bottom = a.y + 30f;
+                    a.y = (float) Math.floor(bottom / World.TILE) * World.TILE - 30f;
+                    if (collides(a.x, a.y)) {
+                        a.y -= World.TILE;
+                    }
+                }
                 a.vy = 0f;
             }
         }
+    }
+
+    private boolean collides(float x, float y) {
+        int x0 = (int) Math.floor(x / World.TILE);
+        int x1 = (int) Math.floor((x + 27f) / World.TILE);
+        int y0 = (int) Math.floor(y / World.TILE);
+        int y1 = (int) Math.floor((y + 29f) / World.TILE);
+        for (int ty = y0; ty <= y1; ty++) {
+            for (int tx = x0; tx <= x1; tx++) {
+                if (tx < 0 || tx >= world.tilesX || ty < 0 || ty >= world.tilesY) {
+                    return true;
+                }
+                Tile t = world.tiles[tx + ty * world.tilesX];
+                if (t.getBlockId() != 0) {
+                    Block b = Block.BLOCKS[t.getBlockId()];
+                    if (b != null && b.hard) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     public void draw(SpriteBatch batch, AtlasRegistry atlas, float borderY) {

@@ -130,7 +130,9 @@ public final class Multiplayer {
         if (proxy == null) {
             proxy = System.getenv("http_proxy");
         }
-        if (proxy != null && !proxy.isBlank()) {
+        boolean local = host.equals("localhost") || host.startsWith("127.")
+            || host.startsWith("192.168.") || host.startsWith("10.");
+        if (!local && proxy != null && !proxy.isBlank()) {
             try {
                 return openViaProxy(proxy, host, port);
             } catch (Exception e) {
@@ -145,7 +147,7 @@ public final class Multiplayer {
         String proxyHost = uri.getHost();
         int proxyPort = uri.getPort() > 0 ? uri.getPort() : 3128;
         Socket tunnel = new Socket(proxyHost, proxyPort);
-        tunnel.setSoTimeout(15000);
+        tunnel.setSoTimeout(5000);
         OutputStream o = tunnel.getOutputStream();
         StringBuilder req = new StringBuilder();
         req.append("CONNECT ").append(host).append(':').append(port).append(" HTTP/1.1\r\n");
